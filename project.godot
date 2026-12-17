@@ -1,0 +1,35 @@
+; Engine configuration file.
+; Pocket Play Hub — Milestone 1
+
+config_version=5
+
+[application]
+
+config/name="Pocket Play Hub"
+run/main_scene="res://hub/scenes/HubMain.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://icon.png"
+
+[autoload]
+
+GameRegistry="*res://hub/autoload/GameRegistry.gd"
+ThemeManager="*res://hub/autoload/ThemeManager.gd"
+NetworkManager="*res://hub/autoload/NetworkManager.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+textures/canvas_textures/default_texture_filter=1
