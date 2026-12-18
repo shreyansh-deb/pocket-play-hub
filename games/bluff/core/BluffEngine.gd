@@ -11,7 +11,10 @@ var current_turn_index: int = 0
 var current_declared_rank: int = 0
 var sequential_next_rank: int = 1
 var last_play: Dictionary = {}
+var active_rank_play_counts: Dictionary = {}
+var active_rank_pile_count: int = 0
 var passes_since_last_play: Array[int] = []
+var passed_players_this_round: Array[int] = []
 var pending_winner_id: int = -1
 var winner_id: int = -1
 var turn_number: int = 0
@@ -43,7 +46,10 @@ func setup_match(p_player_ids: Array[int], p_config: BluffConfig, rng_seed: int)
 	center_pile.clear()
 	discard_pile.clear()
 	passes_since_last_play.clear()
+	passed_players_this_round.clear()
 	last_play.clear()
+	active_rank_play_counts.clear()
+	active_rank_pile_count = 0
 	current_turn_index = 0
 	current_declared_rank = 0
 	sequential_next_rank = 1
@@ -139,6 +145,13 @@ func play_cards(player_id: int, instance_ids: Array[int], declared_rank: int) ->
 	current_declared_rank = declared_rank
 	if config.uses_sequential_ranks():
 		sequential_next_rank = (sequential_next_rank % 13) + 1
+		active_rank_play_counts.clear()
+		active_rank_play_counts[player_id] = played_cards.size()
+		active_rank_pile_count = played_cards.size()
+		passed_players_this_round.clear()
+	else:
+		active_rank_play_counts[player_id] = int(active_rank_play_counts.get(player_id, 0)) + played_cards.size()
+		active_rank_pile_count = center_pile.size()
 
 	last_play = {
 		"player_id": player_id,
@@ -205,6 +218,8 @@ func pass_turn(player_id: int) -> Dictionary:
 
 	if not passes_since_last_play.has(player_id):
 		passes_since_last_play.append(player_id)
+	if not passed_players_this_round.has(player_id):
+		passed_players_this_round.append(player_id)
 	turn_number += 1
 
 	var last_player_id: int = last_play["player_id"]
@@ -214,7 +229,10 @@ func pass_turn(player_id: int) -> Dictionary:
 			discard_pile.append(card)
 		center_pile.clear()
 		last_play.clear()
+		active_rank_play_counts.clear()
+		active_rank_pile_count = 0
 		passes_since_last_play.clear()
+		passed_players_this_round.clear()
 		current_declared_rank = 0
 		current_turn_index = player_order.find(last_player_id)
 		round_number += 1
@@ -270,7 +288,10 @@ func call_bluff(caller_id: int) -> Dictionary:
 		loser_hand.append(card)
 	center_pile.clear()
 	last_play.clear()
+	active_rank_play_counts.clear()
+	active_rank_pile_count = 0
 	passes_since_last_play.clear()
+	passed_players_this_round.clear()
 	current_declared_rank = 0
 
 	turn_number += 1
@@ -332,16 +353,27 @@ func get_public_state() -> Dictionary:
 			"count": last_play["count"],
 		}
 
+	var declared_active := int(last_play.get("declared_rank", current_declared_rank))
 	return {
 		"player_order": player_order.duplicate(),
 		"hand_counts": hand_counts,
+		"player_hand_counts": hand_counts.duplicate(),
 		"center_pile_count": center_pile.size(),
+		"pile_count": center_pile.size(),
+		"active_rank_pile_count": active_rank_pile_count,
+		"active_rank_play_counts": active_rank_play_counts.duplicate(),
+		"player_claimed_this_round": active_rank_play_counts.duplicate(),
 		"discard_pile_count": discard_pile.size(),
+		"discard_count": discard_pile.size(),
 		"current_player_id": get_current_player_id(),
 		"current_declared_rank": current_declared_rank,
+		"active_rank": declared_active,
 		"sequential_next_rank": sequential_next_rank,
 		"last_play": public_last_play,
+		"last_play_player_id": int(last_play.get("player_id", -1)),
+		"last_play_count": int(last_play.get("count", 0)),
 		"passes_since_last_play": passes_since_last_play.duplicate(),
+		"passed_players_this_round": passed_players_this_round.duplicate(),
 		"pending_winner_id": pending_winner_id,
 		"winner_id": winner_id,
 		"is_finished": is_finished,

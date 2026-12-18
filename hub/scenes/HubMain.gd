@@ -1,451 +1,867 @@
 extends Control
-## Main Pocket Play Hub shell: displays registered game cartridges, match options,
-## mode selectors, and a persistent client-side ThemeManager customization overlay.
+## Native phone-first Pocket Play launcher (960x440 baseline): top switcher pills,
+## tabletop Hero Showcase + live angled 3-card fan, snug touch setup, and bottom thumb action bar.
 
-const BluffConfigScript := preload("res://games/bluff/core/BluffConfig.gd")
+const CardViewScene := preload("res://games/bluff/ui/CardView.gd")
+const SuitIconScene := preload("res://hub/ui/SuitIcon.gd")
 
-@onready var _bg_rect: ColorRect = $Background
-@onready var _top_bar_panel: PanelContainer = $SafeMargin/MainVBox/TopBarPanel
-@onready var _app_title: Label = $SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/TitleGroup/AppTitle
-@onready var _subtitle: Label = $SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/TitleGroup/Subtitle
-@onready var _theme_badge_panel: PanelContainer = $SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/ThemeBadgePanel
-@onready var _theme_indicator: Label = $SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/ThemeBadgePanel/ThemeBadgeMargin/ThemeIndicatorLabel
-@onready var _customize_btn: Button = $SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/CustomizeButton
+const RULE_OPTIONS := [
+	{"id": BluffConfig.RulePreset.INDIAN_FREE_RANK, "label": "Free-Rank", "hint": "Free lead on clear • Anyone calls"},
+	{"id": BluffConfig.RulePreset.SEQUENTIAL_A_TO_K, "label": "Sequential", "hint": "Cycles A–K • Strict order"},
+	{"id": BluffConfig.RulePreset.CUSTOM, "label": "Custom", "hint": "Tap to customize rules"},
+]
 
-@onready var _games_panel: PanelContainer = $SafeMargin/MainVBox/ContentHBox/GamesPanel
-@onready var _games_section_label: Label = $SafeMargin/MainVBox/ContentHBox/GamesPanel/GamesMargin/GamesVBox/SectionTitle
-@onready var _cartridge_list: VBoxContainer = $SafeMargin/MainVBox/ContentHBox/GamesPanel/GamesMargin/GamesVBox/CartridgeScroll/CartridgeList
+const UPCOMING_TILES := [
+	{"id": "drift_rush", "title": "Drift Rush", "glyph": "»"},
+	{"id": "arena_fps", "title": "Arena FPS", "glyph": "◎"},
+]
 
-@onready var _lobby_panel: PanelContainer = $SafeMargin/MainVBox/ContentHBox/LobbyPanel
-@onready var _selected_title: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/HeaderRow/GameHeaderVBox/SelectedGameTitle
-@onready var _selected_desc: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/HeaderRow/GameHeaderVBox/SelectedGameDesc
-@onready var _selected_badge: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/HeaderRow/SelectedGameBadge
-@onready var _options_panel: PanelContainer = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel
-@onready var _preset_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PresetBox/PresetLabel
-@onready var _rule_preset_option: OptionButton = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PresetBox/RulePresetOption
-@onready var _deck_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckLabel
-@onready var _deck_minus_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox/DeckMinusButton
-@onready var _deck_value_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox/DeckValueLabel
-@onready var _deck_plus_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox/DeckPlusButton
-@onready var _players_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersLabel
-@onready var _players_2_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox/Players2Button
-@onready var _players_3_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox/Players3Button
-@onready var _players_4_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox/Players4Button
+@onready var _background: ColorRect = $Background
+@onready var _safe_margin: MarginContainer = $SafeMargin
+@onready var _brand_dot: PanelContainer = $SafeMargin/MainVBox/TopBarHBox/BrandHBox/BrandDot
+@onready var _brand_glyph: Label = $SafeMargin/MainVBox/TopBarHBox/BrandHBox/BrandDot/BrandGlyph
+@onready var _app_title_label: Label = $SafeMargin/MainVBox/TopBarHBox/BrandHBox/AppTitleLabel
+@onready var _game_switcher_hbox: HBoxContainer = $SafeMargin/MainVBox/TopBarHBox/GameSwitcherHBox
+@onready var _fps_pill: PanelContainer = $SafeMargin/MainVBox/TopBarHBox/TopActionsHBox/FpsPill
+@onready var _fps_label: Label = $SafeMargin/MainVBox/TopBarHBox/TopActionsHBox/FpsPill/FpsMargin/FpsLabel
+@onready var _sound_btn: Button = $SafeMargin/MainVBox/TopBarHBox/TopActionsHBox/SoundButton
+@onready var _customize_btn: Button = $SafeMargin/MainVBox/TopBarHBox/TopActionsHBox/CustomizeButton
 
-@onready var _mode_section_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeSectionLabel
-@onready var _bots_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeButtonsHBox/BotsButton
-@onready var _lan_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeButtonsHBox/LanButton
-@onready var _online_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeButtonsHBox/OnlineButton
-@onready var _toast_panel: PanelContainer = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ToastPanel
-@onready var _toast_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ToastPanel/ToastMargin/ToastLabel
+@onready var _hero_card: PanelContainer = $SafeMargin/MainVBox/ContentHBox/HeroCard
+@onready var _hero_bg_clip: Panel = $SafeMargin/MainVBox/ContentHBox/HeroCard/HeroBgClip
+@onready var _hero_gradient: TextureRect = $SafeMargin/MainVBox/ContentHBox/HeroCard/HeroBgClip/HeroGradient
+@onready var _selected_game_title: Label = $SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox/SelectedGameTitle
+@onready var _selected_game_desc: Label = $SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox/SelectedGameDesc
+@onready var _hero_fan_host: Control = $SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox/HeroFanHost
+@onready var _hero_summary_pill: PanelContainer = $SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox/HeroSummaryPill
+@onready var _hero_summary_label: Label = $SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox/HeroSummaryPill/HeroSummaryMargin/HeroSummaryLabel
+
+@onready var _setup_card: PanelContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard
+@onready var _rules_title: Label = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox/RulesTitle
+@onready var _rule_summary_label: Label = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox/RuleSummaryLabel
+@onready var _rules_pill_row: HBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesPillRow
+@onready var _decks_title: Label = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow/DecksTitle
+@onready var _decks_pill_row: HBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow/DecksPillRow
+@onready var _players_title: Label = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow/PlayersTitle
+@onready var _players_pill_row: HBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow/PlayersPillRow
+
+@onready var _lan_btn: Button = $SafeMargin/MainVBox/BottomActionBarHBox/LanButton
+@onready var _online_btn: Button = $SafeMargin/MainVBox/BottomActionBarHBox/OnlineButton
+@onready var _bots_btn: Button = $SafeMargin/MainVBox/BottomActionBarHBox/BotsButton
+
+@onready var _floating_toast_pill: PanelContainer = $FloatingToastPill
+@onready var _toast_label: Label = $FloatingToastPill/ToastMargin/ToastLabel
+
+@onready var _custom_overlay: ColorRect = $CustomRulesOverlay
+@onready var _custom_modal_panel: PanelContainer = $CustomRulesOverlay/Center/CustomModalPanel
+@onready var _custom_title: Label = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CustomHeader/CustomTitle
+@onready var _custom_apply_btn: Button = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CustomHeader/CustomApplyButton
+@onready var _caller_anyone_btn: Button = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CallerRow/CallerAnyoneBtn
+@onready var _caller_next_btn: Button = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CallerRow/CallerNextBtn
+@onready var _pass_allow_btn: Button = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/PassRow/PassAllowBtn
+@onready var _pass_block_btn: Button = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/PassRow/PassBlockBtn
+@onready var _seq_free_btn: Button = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/SeqRow/SeqFreeBtn
+@onready var _seq_strict_btn: Button = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/SeqRow/SeqStrictBtn
+@onready var _max_btns_hbox: HBoxContainer = $CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/MaxRow/MaxBtnsHBox
 
 @onready var _customize_overlay: ColorRect = $CustomizeOverlay
 @onready var _modal_panel: PanelContainer = $CustomizeOverlay/Center/ModalPanel
 @onready var _modal_title: Label = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ModalHeader/ModalTitle
-@onready var _close_customize_btn: Button = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ModalHeader/CloseButton
+@onready var _modal_close_btn: Button = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ModalHeader/CloseButton
 @onready var _table_section_label: Label = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/TableSectionLabel
-@onready var _table_swatches_box: HBoxContainer = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/TableSwatchesHBox
+@onready var _table_swatches_hbox: HBoxContainer = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/TableSwatchesHBox
 @onready var _card_section_label: Label = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/CardSectionLabel
-@onready var _card_previews_box: HBoxContainer = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/CardPreviewsHBox
+@onready var _card_previews_hbox: HBoxContainer = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/CardPreviewsHBox
+@onready var _modal_sound_toggle: Button = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/PrefsRowHBox/ModalSoundToggle
+@onready var _modal_fps_toggle: Button = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/PrefsRowHBox/ModalFpsToggle
 
 var _selected_game_id: String = "bluff"
-var _selected_preset: int = BluffConfigScript.RulePreset.INDIAN_FREE_RANK
-var _deck_count: int = 1
-var _player_count: int = 4
-var _player_count_buttons: Dictionary = {}
-var _table_swatch_buttons: Dictionary = {}
+var _selected_rule_preset: int = BluffConfig.RulePreset.INDIAN_FREE_RANK
+var _selected_deck_count: int = 1
+var _selected_player_count: int = 4
+
+var _custom_caller_mode: int = BluffConfig.BluffCallerMode.ANYONE
+var _custom_allow_pass: bool = true
+var _custom_max_cards: int = 4
+var _custom_sequential: bool = false
+
+var _rule_buttons: Dictionary = {}
+var _deck_buttons: Dictionary = {}
+var _player_buttons: Dictionary = {}
+var _max_card_buttons: Dictionary = {}
+var _game_tab_refs: Dictionary = {}
+var _swatch_buttons: Dictionary = {}
 var _card_preview_buttons: Dictionary = {}
-var _cartridge_buttons: Dictionary = {}
+var _hero_cards: Array[CardView] = []
+var _brand_suit_icon: SuitIconScene = null
+var _sfx: BluffSfx = null
+var _toast_tween: Tween = null
 
 
 func _ready() -> void:
-	_player_count_buttons = {
-		2: _players_2_btn,
-		3: _players_3_btn,
-		4: _players_4_btn,
-	}
-	_setup_rule_presets()
-	_connect_signals()
-	_rebuild_cartridge_list()
-	_rebuild_customize_choices()
-	_select_game(_selected_game_id)
-	_update_deck_display()
-	_apply_theme()
-	var pending_toast := NetworkManager.consume_pending_toast()
-	if not pending_toast.is_empty():
-		_show_toast(pending_toast)
+	_sfx = BluffSfx.new()
+	add_child(_sfx)
+	_sfx.set_muted(ThemeManager.sound_muted)
+
+	_brand_glyph.visible = false
+	var brand_center := CenterContainer.new()
+	brand_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	brand_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brand_dot.add_child(brand_center)
+	_brand_suit_icon = SuitIconScene.new()
+	_brand_suit_icon.configure(0, ThemeManager.get_table_theme()["accent"], Vector2(18, 18))
+	brand_center.add_child(_brand_suit_icon)
+
+	_apply_fonts()
+	_refresh_safe_area()
+	get_tree().root.size_changed.connect(_refresh_safe_area)
+
+	_populate_game_switcher()
+	_populate_setup_pills()
+	_build_hero_card_fan()
+	_build_custom_modal_controls()
+	_build_customize_options()
+	_wire_signals()
+
+	ThemeManager.theme_changed.connect(_on_theme_changed)
+	ThemeManager.sound_setting_changed.connect(_on_sound_setting_changed)
+	ThemeManager.fps_setting_changed.connect(_on_fps_setting_changed)
+
+	_apply_theme(false)
+	_sync_fps_visibility()
+	_sync_sound_buttons()
+	_refresh_selected_game()
+	_refresh_setup_pills()
+
+	var pending := NetworkManager.consume_pending_toast()
+	if not pending.is_empty():
+		_show_toast(pending, false)
 
 
-func _setup_rule_presets() -> void:
-	_rule_preset_option.clear()
-	_rule_preset_option.add_item("Indian Free-Rank", BluffConfigScript.RulePreset.INDIAN_FREE_RANK)
-	_rule_preset_option.add_item("Sequential A-to-K", BluffConfigScript.RulePreset.SEQUENTIAL_A_TO_K)
-	_rule_preset_option.add_item("Custom", BluffConfigScript.RulePreset.CUSTOM)
-	_rule_preset_option.select(0)
+func _refresh_safe_area() -> void:
+	ThemeManager.apply_safe_margins(_safe_margin, 16, 12, 16, 14)
 
 
-func _connect_signals() -> void:
-	ThemeManager.theme_changed.connect(_apply_theme)
-	GameRegistry.registry_updated.connect(_rebuild_cartridge_list)
+func _process(_delta: float) -> void:
+	if _fps_pill.visible:
+		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 
-	_customize_btn.pressed.connect(func() -> void:
-		_customize_overlay.visible = true
-		_refresh_customize_selection_styles()
-	)
-	_close_customize_btn.pressed.connect(func() -> void:
-		_customize_overlay.visible = false
-	)
-	_customize_overlay.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			var modal_rect := _modal_panel.get_global_rect()
-			if not modal_rect.has_point(event.global_position):
-				_customize_overlay.visible = false
-	)
 
-	_rule_preset_option.item_selected.connect(func(index: int) -> void:
-		_selected_preset = _rule_preset_option.get_item_id(index)
-		_show_toast("Rule preset set to %s (%d %s)." % [
-			BluffConfigScript.preset_label(_selected_preset),
-			_deck_count,
-			"Deck" if _deck_count == 1 else "Decks",
-		])
-	)
+func _apply_fonts() -> void:
+	var bold := ThemeManager.get_bold_font()
+	var semi := ThemeManager.get_semibold_font()
+	if bold != null:
+		_app_title_label.add_theme_font_override("font", bold)
+		_selected_game_title.add_theme_font_override("font", bold)
+		_modal_title.add_theme_font_override("font", bold)
+		_custom_title.add_theme_font_override("font", bold)
+		_bots_btn.add_theme_font_override("font", bold)
+	if semi != null:
+		_rules_title.add_theme_font_override("font", semi)
+		_decks_title.add_theme_font_override("font", semi)
+		_players_title.add_theme_font_override("font", semi)
+		_table_section_label.add_theme_font_override("font", semi)
+		_card_section_label.add_theme_font_override("font", semi)
 
-	_deck_minus_btn.pressed.connect(func() -> void:
-		_deck_count = maxi(1, _deck_count - 1)
-		_update_deck_display()
-	)
-	_deck_plus_btn.pressed.connect(func() -> void:
-		_deck_count = mini(4, _deck_count + 1)
-		_update_deck_display()
-	)
-	for cnt in _player_count_buttons.keys():
-		var count_val := int(cnt)
-		var btn: Button = _player_count_buttons[cnt]
-		btn.pressed.connect(func() -> void:
-			_player_count = count_val
-			_apply_theme()
-			_show_toast("Match size set to %d players (1 You + %d Bots)." % [_player_count, _player_count - 1])
-		)
+
+func _wire_signals() -> void:
+	for btn in [
+		_sound_btn, _customize_btn, _bots_btn, _lan_btn, _online_btn,
+		_modal_close_btn, _modal_sound_toggle, _modal_fps_toggle,
+		_custom_apply_btn, _caller_anyone_btn, _caller_next_btn,
+		_pass_allow_btn, _pass_block_btn, _seq_free_btn, _seq_strict_btn,
+	]:
+		ThemeManager.attach_press_feel(btn)
+
+	_sound_btn.pressed.connect(_on_toggle_sound)
+	_modal_sound_toggle.pressed.connect(_on_toggle_sound)
+	_modal_fps_toggle.pressed.connect(_on_toggle_fps)
+	_customize_btn.pressed.connect(_open_customize)
+	_modal_close_btn.pressed.connect(_close_customize)
+	_customize_overlay.gui_input.connect(_on_overlay_gui_input)
+
+	_custom_apply_btn.pressed.connect(_close_custom_modal)
+	_custom_overlay.gui_input.connect(_on_custom_overlay_gui_input)
+	_caller_anyone_btn.pressed.connect(func() -> void: _set_custom_caller(BluffConfig.BluffCallerMode.ANYONE))
+	_caller_next_btn.pressed.connect(func() -> void: _set_custom_caller(BluffConfig.BluffCallerMode.NEXT_PLAYER_ONLY))
+	_pass_allow_btn.pressed.connect(func() -> void: _set_custom_pass(true))
+	_pass_block_btn.pressed.connect(func() -> void: _set_custom_pass(false))
+	_seq_free_btn.pressed.connect(func() -> void: _set_custom_seq(false))
+	_seq_strict_btn.pressed.connect(func() -> void: _set_custom_seq(true))
 
 	_bots_btn.pressed.connect(_on_play_bots_pressed)
 	_lan_btn.pressed.connect(_on_lan_pressed)
 	_online_btn.pressed.connect(_on_online_pressed)
 
 
-func _rebuild_cartridge_list() -> void:
-	for child in _cartridge_list.get_children():
+func _populate_game_switcher() -> void:
+	for child in _game_switcher_hbox.get_children():
 		child.queue_free()
-	_cartridge_buttons.clear()
+	_game_tab_refs.clear()
 
-	var games := GameRegistry.get_games()
-	for meta in games:
-		var gid: String = meta["id"]
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 78)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.text = "  %s\n  %d–%d Players  •  %s" % [
-			meta["title"],
-			meta["min_players"],
-			meta["max_players"],
-			meta["badge"],
-		]
+	for game in GameRegistry.get_games():
+		var gid: String = str(game.get("id", ""))
+		var title := str(game.get("title", "Bluff"))
+		var pill := _create_top_switcher_pill(gid, title, true, title)
+		_game_tab_refs[gid] = pill
+		_game_switcher_hbox.add_child(pill["button"])
+
+	for up in UPCOMING_TILES:
+		var uid: String = str(up["id"])
+		var title := str(up["title"])
+		var glyph := str(up["glyph"])
+		var pill := _create_top_switcher_pill(uid, "%s %s • Soon" % [glyph, title], false, title)
+		_game_tab_refs[uid] = pill
+		_game_switcher_hbox.add_child(pill["button"])
+
+
+func _create_top_switcher_pill(gid: String, label_text: String, playable: bool, title_str: String) -> Dictionary:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(98 if playable else 132, 40)
+	btn.add_theme_font_size_override("font_size", 14 if playable else 13)
+	btn.text = label_text
+	var bold := ThemeManager.get_bold_font()
+	if bold != null and playable:
+		btn.add_theme_font_override("font", bold)
+	ThemeManager.attach_press_feel(btn, 8)
+	btn.pressed.connect(_on_game_tile_pressed.bind(gid, playable, title_str))
+	return {"id": gid, "playable": playable, "button": btn}
+
+
+func _build_hero_card_fan() -> void:
+	for child in _hero_fan_host.get_children():
+		child.queue_free()
+	_hero_cards.clear()
+
+	var showcase := [
+		{"instance_id": 1001, "rank": 1, "suit": 0, "angle": -14.0, "offset": Vector2(12.0, 14.0)},
+		{"instance_id": 1002, "rank": 13, "suit": 1, "angle": 0.0, "offset": Vector2(74.0, 4.0)},
+		{"instance_id": 1003, "rank": 12, "suit": 2, "angle": 14.0, "offset": Vector2(136.0, 14.0)},
+	]
+	for spec in showcase:
+		var cv := CardViewScene.new()
+		cv.setup_from_dict({"instance_id": spec["instance_id"], "rank": spec["rank"], "suit": spec["suit"]}, false, false)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.position = spec["offset"]
+		cv.pivot_offset = cv.card_size * 0.5
+		cv.rotation_degrees = float(spec["angle"])
+		_hero_fan_host.add_child(cv)
+		_hero_cards.append(cv)
+
+
+func _populate_setup_pills() -> void:
+	for child in _rules_pill_row.get_children():
+		child.queue_free()
+	for child in _decks_pill_row.get_children():
+		child.queue_free()
+	for child in _players_pill_row.get_children():
+		child.queue_free()
+	_rule_buttons.clear()
+	_deck_buttons.clear()
+	_player_buttons.clear()
+
+	for opt in RULE_OPTIONS:
+		var preset_id: int = int(opt["id"])
+		var btn := _create_segment_pill(str(opt["label"]), 44)
 		btn.pressed.connect(func() -> void:
-			_select_game(gid)
+			_selected_rule_preset = preset_id
+			_play_tap_feedback(8)
+			_refresh_setup_pills()
+			if preset_id == BluffConfig.RulePreset.CUSTOM:
+				_open_custom_modal()
 		)
-		_cartridge_list.add_child(btn)
-		_cartridge_buttons[gid] = btn
+		_rule_buttons[preset_id] = btn
+		_rules_pill_row.add_child(btn)
 
-	var slot_hint := Label.new()
-	slot_hint.text = "+ Cartridge Slot Ready (Racing / TPS / FPS plug in via GameRegistry)"
-	slot_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	slot_hint.add_theme_font_size_override("font_size", 12)
-	_cartridge_list.add_child(slot_hint)
-	_apply_theme()
+	for deck_n in [1, 2, 3, 4]:
+		var d := int(deck_n)
+		var btn := _create_segment_pill(str(d), 44)
+		btn.pressed.connect(func() -> void:
+			_selected_deck_count = d
+			_play_tap_feedback(8)
+			_refresh_setup_pills()
+		)
+		_deck_buttons[d] = btn
+		_decks_pill_row.add_child(btn)
+
+	for player_n in [2, 3, 4]:
+		var p := int(player_n)
+		var btn := _create_segment_pill(str(p), 44)
+		btn.pressed.connect(func() -> void:
+			_selected_player_count = p
+			_play_tap_feedback(8)
+			_refresh_setup_pills()
+		)
+		_player_buttons[p] = btn
+		_players_pill_row.add_child(btn)
 
 
-func _select_game(game_id: String) -> void:
-	var meta := GameRegistry.get_game(game_id)
-	if meta.is_empty():
+func _build_custom_modal_controls() -> void:
+	for child in _max_btns_hbox.get_children():
+		child.queue_free()
+	_max_card_buttons.clear()
+	for m in [2, 3, 4, 6]:
+		var cnt := int(m)
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(54, 42)
+		btn.add_theme_font_size_override("font_size", 15)
+		btn.text = str(cnt)
+		ThemeManager.attach_press_feel(btn, 8)
+		btn.pressed.connect(func() -> void:
+			_custom_max_cards = cnt
+			_play_tap_feedback(8)
+			_refresh_custom_modal_style()
+		)
+		_max_card_buttons[cnt] = btn
+		_max_btns_hbox.add_child(btn)
+
+
+func _create_segment_pill(label_text: String, min_h: int) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0, min_h)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.add_theme_font_size_override("font_size", 15)
+	btn.text = label_text
+	ThemeManager.attach_press_feel(btn, 8)
+	return btn
+
+
+func _build_customize_options() -> void:
+	for child in _table_swatches_hbox.get_children():
+		child.queue_free()
+	for child in _card_previews_hbox.get_children():
+		child.queue_free()
+	_swatch_buttons.clear()
+	_card_preview_buttons.clear()
+
+	for tt in ThemeManager.get_table_themes():
+		var tid: String = str(tt["id"])
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(0, 92)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.clip_contents = true
+		ThemeManager.attach_press_feel(btn, 8)
+		btn.pressed.connect(_on_select_table_theme.bind(tid))
+
+		var m := MarginContainer.new()
+		m.set_anchors_preset(Control.PRESET_FULL_RECT)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_theme_constant_override("margin_left", 8)
+		m.add_theme_constant_override("margin_right", 8)
+		m.add_theme_constant_override("margin_top", 8)
+		m.add_theme_constant_override("margin_bottom", 8)
+		btn.add_child(m)
+
+		var vb := VBoxContainer.new()
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_theme_constant_override("separation", 6)
+		m.add_child(vb)
+
+		var preview_clip := Panel.new()
+		preview_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		preview_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		preview_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preview_clip.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color.WHITE, Color.TRANSPARENT, 12, 0, 0))
+		vb.add_child(preview_clip)
+
+		var mini_rect := ColorRect.new()
+		mini_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mini_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ThemeManager.apply_mini_table_preview(mini_rect, tt)
+		preview_clip.add_child(mini_rect)
+
+		var lbl := Label.new()
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.text = str(tt["name"])
+		vb.add_child(lbl)
+
+		_swatch_buttons[tid] = {"button": btn, "label": lbl}
+		_table_swatches_hbox.add_child(btn)
+
+	for ct in ThemeManager.get_card_themes():
+		var cid: String = str(ct["id"])
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(0, 102)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ThemeManager.attach_press_feel(btn, 8)
+		btn.pressed.connect(_on_select_card_theme.bind(cid))
+
+		var m := MarginContainer.new()
+		m.set_anchors_preset(Control.PRESET_FULL_RECT)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_theme_constant_override("margin_left", 12)
+		m.add_theme_constant_override("margin_right", 12)
+		m.add_theme_constant_override("margin_top", 8)
+		m.add_theme_constant_override("margin_bottom", 8)
+		btn.add_child(m)
+
+		var hb := HBoxContainer.new()
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_theme_constant_override("separation", 10)
+		m.add_child(hb)
+
+		var mini_card := PanelContainer.new()
+		mini_card.custom_minimum_size = Vector2(48, 68)
+		mini_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mini_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mini_card.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(ct["card_bg"], ct["card_border"], 10, 1, 6, Vector2(0, 2)))
+		var mini_face_hb := HBoxContainer.new()
+		mini_face_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		mini_face_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mini_face_hb.add_theme_constant_override("separation", 2)
+		var mini_lbl := Label.new()
+		mini_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mini_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mini_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mini_lbl.add_theme_font_size_override("font_size", 18)
+		var bold := ThemeManager.get_bold_font()
+		if bold != null:
+			mini_lbl.add_theme_font_override("font", bold)
+		mini_lbl.add_theme_color_override("font_color", ct["suit_black"])
+		mini_lbl.text = "A"
+		var mini_suit := SuitIconScene.new()
+		mini_suit.configure(0, ct["suit_black"], Vector2(15, 15))
+		mini_suit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mini_face_hb.add_child(mini_lbl)
+		mini_face_hb.add_child(mini_suit)
+		mini_card.add_child(mini_face_hb)
+		hb.add_child(mini_card)
+
+		var mini_back := PanelContainer.new()
+		mini_back.custom_minimum_size = Vector2(48, 68)
+		mini_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mini_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mini_back.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(ct["card_back"], ct["card_border"], 10, 1, 6, Vector2(0, 2)))
+		var back_dot := Label.new()
+		back_dot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		back_dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		back_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		back_dot.add_theme_font_size_override("font_size", 16)
+		back_dot.add_theme_color_override("font_color", ct["card_back_accent"])
+		back_dot.text = "✦"
+		mini_back.add_child(back_dot)
+		hb.add_child(mini_back)
+
+		var info_lbl := Label.new()
+		info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		info_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		info_lbl.add_theme_font_size_override("font_size", 15)
+		info_lbl.text = str(ct["name"])
+		hb.add_child(info_lbl)
+
+		_card_preview_buttons[cid] = {"button": btn, "label": info_lbl}
+		_card_previews_hbox.add_child(btn)
+
+
+func _on_theme_changed() -> void:
+	_apply_theme(true)
+
+
+func _on_sound_setting_changed(_muted: bool) -> void:
+	if _sfx != null:
+		_sfx.set_muted(ThemeManager.sound_muted)
+	_sync_sound_buttons()
+	_refresh_customize_toggles_style()
+
+
+func _on_fps_setting_changed(_enabled: bool) -> void:
+	_sync_fps_visibility()
+	_refresh_customize_toggles_style()
+
+
+func _apply_theme(animate: bool) -> void:
+	var tt := ThemeManager.get_table_theme()
+	var text_col: Color = tt["text_primary"]
+	var muted_col: Color = tt["text_muted"]
+	var accent: Color = tt["accent"]
+	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
+	var surface: Color = tt["bg_surface"]
+	var pill_bg: Color = tt["bg_pill"]
+
+	ThemeManager.apply_table_backdrop(_background, animate, false, Vector2(0.5, 0.47), 0.022)
+
+	_brand_dot.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color(accent.r, accent.g, accent.b, 0.20), Color.TRANSPARENT, 999, 0, 0))
+	if _brand_suit_icon != null:
+		_brand_suit_icon.suit_color = accent
+	_brand_glyph.add_theme_color_override("font_color", accent)
+	_app_title_label.add_theme_color_override("font_color", text_col)
+
+	_fps_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(pill_bg, Color.TRANSPARENT, 999, 0, 4, Vector2(0, 2)))
+	_fps_label.add_theme_color_override("font_color", muted_col)
+
+	ThemeManager.style_button(_sound_btn, pill_bg, Color.TRANSPARENT, text_col, 999, 0, 6)
+	ThemeManager.style_button(_customize_btn, pill_bg, Color.TRANSPARENT, text_col, 999, 0, 6)
+
+	_hero_card.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surface, Color.TRANSPARENT, 24, 0, 16, Vector2(0, 5)))
+	_hero_bg_clip.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surface, Color.TRANSPARENT, 24, 0, 0))
+	_update_hero_gradient(tt)
+	_selected_game_title.add_theme_color_override("font_color", text_col)
+	_selected_game_desc.add_theme_color_override("font_color", muted_col)
+	_hero_summary_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(pill_bg, Color.TRANSPARENT, 999, 0, 0))
+	_hero_summary_label.add_theme_color_override("font_color", text_col)
+
+	for cv in _hero_cards:
+		cv.apply_theme_colors()
+
+	_setup_card.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surface, Color.TRANSPARENT, 24, 0, 14, Vector2(0, 5)))
+	_rules_title.add_theme_color_override("font_color", text_col)
+	_rule_summary_label.add_theme_color_override("font_color", muted_col)
+	_decks_title.add_theme_color_override("font_color", text_col)
+	_players_title.add_theme_color_override("font_color", text_col)
+
+	ThemeManager.style_button(_bots_btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 16)
+	ThemeManager.style_button(_lan_btn, pill_bg, Color.TRANSPARENT, text_col, 999, 0, 8)
+	ThemeManager.style_button(_online_btn, pill_bg, Color.TRANSPARENT, text_col, 999, 0, 8)
+
+	var solid_modal := Color(surface.r, surface.g, surface.b, 1.0)
+	_customize_overlay.color = Color(0.0, 0.0, 0.0, 0.62)
+	_custom_overlay.color = Color(0.0, 0.0, 0.0, 0.62)
+	_modal_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(solid_modal, Color.TRANSPARENT, 26, 0, 26, Vector2(0, 10)))
+	_modal_title.add_theme_color_override("font_color", text_col)
+	_table_section_label.add_theme_color_override("font_color", muted_col)
+	_card_section_label.add_theme_color_override("font_color", muted_col)
+	ThemeManager.style_button(_modal_close_btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 10)
+
+	_custom_modal_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(solid_modal, Color.TRANSPARENT, 26, 0, 24, Vector2(0, 10)))
+	_custom_title.add_theme_color_override("font_color", text_col)
+	ThemeManager.style_button(_custom_apply_btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 10)
+	for child in _custom_modal_panel.find_children("*Lbl", "Label", true, false):
+		(child as Label).add_theme_color_override("font_color", muted_col)
+
+	_refresh_game_tabs_style()
+	_refresh_setup_pills()
+	_refresh_customize_highlights()
+	_refresh_customize_toggles_style()
+	_refresh_custom_modal_style()
+
+
+func _update_hero_gradient(tt: Dictionary) -> void:
+	var surface: Color = tt["bg_surface"]
+	var accent: Color = tt["accent"]
+	var trim: Color = tt.get("trim_color", accent)
+	var sheened := surface.lerp(trim if bool(tt.get("is_light", false)) else accent, 0.12 if bool(tt.get("is_light", false)) else 0.18)
+	var grad := Gradient.new()
+	grad.set_color(0, surface)
+	grad.set_color(1, sheened)
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill_from = Vector2(0.0, 0.1)
+	tex.fill_to = Vector2(1.0, 0.95)
+	_hero_gradient.texture = tex
+
+
+func _refresh_game_tabs_style() -> void:
+	var tt := ThemeManager.get_table_theme()
+	var pill_bg: Color = tt["bg_pill"]
+	var accent: Color = tt["accent"]
+	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
+	var muted_col: Color = tt["text_muted"]
+
+	for gid_var in _game_tab_refs.keys():
+		var info: Dictionary = _game_tab_refs[gid_var]
+		var btn: Button = info["button"]
+		var playable: bool = bool(info["playable"])
+		var is_active := playable and (str(gid_var) == _selected_game_id)
+		if is_active:
+			ThemeManager.style_button(btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 10)
+		else:
+			ThemeManager.style_button(btn, Color(pill_bg.r, pill_bg.g, pill_bg.b, 0.72), Color.TRANSPARENT, muted_col, 999, 0, 2)
+
+
+func _refresh_selected_game() -> void:
+	var game := GameRegistry.get_game(_selected_game_id)
+	if game.is_empty():
 		return
-	_selected_game_id = game_id
-	_selected_title.text = str(meta["title"])
-	_selected_desc.text = str(meta["tagline"])
-	_selected_badge.text = "%d–%d Players" % [int(meta["min_players"]), int(meta["max_players"])]
-	_apply_theme()
+	_selected_game_title.text = str(game.get("title", "Bluff"))
+	_selected_game_desc.text = "Play face-down claims, catch lies, empty your hand."
+	_refresh_game_tabs_style()
 
 
-func _update_deck_display() -> void:
-	_deck_value_label.text = "%d %s" % [_deck_count, "Deck" if _deck_count == 1 else "Decks"]
-	_deck_minus_btn.disabled = _deck_count <= 1
-	_deck_plus_btn.disabled = _deck_count >= 4
+func _refresh_setup_pills() -> void:
+	var tt := ThemeManager.get_table_theme()
+	var pill_bg: Color = tt["bg_pill"]
+	var accent: Color = tt["accent"]
+	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
+	var text_col: Color = tt["text_primary"]
+
+	var preset_name := "Free-Rank"
+	for opt in RULE_OPTIONS:
+		var pid: int = int(opt["id"])
+		var btn: Button = _rule_buttons.get(pid, null)
+		if btn != null:
+			var active := pid == _selected_rule_preset
+			ThemeManager.style_button(btn, accent if active else pill_bg, Color.TRANSPARENT, on_accent if active else text_col, 999, 0, 8 if active else 0)
+		if pid == _selected_rule_preset:
+			preset_name = str(opt["label"])
+			if pid == BluffConfig.RulePreset.CUSTOM:
+				var caller_txt := "Anyone" if _custom_caller_mode == BluffConfig.BluffCallerMode.ANYONE else "Next Only"
+				var pass_txt := "Pass On" if _custom_allow_pass else "No Pass"
+				_rule_summary_label.text = "%s • %s • Max %d" % [caller_txt, pass_txt, _custom_max_cards]
+			else:
+				_rule_summary_label.text = str(opt["hint"])
+
+	for d in _deck_buttons.keys():
+		var btn: Button = _deck_buttons[d]
+		var active := int(d) == _selected_deck_count
+		ThemeManager.style_button(btn, accent if active else pill_bg, Color.TRANSPARENT, on_accent if active else text_col, 999, 0, 8 if active else 0)
+
+	for p in _player_buttons.keys():
+		var btn: Button = _player_buttons[p]
+		var active := int(p) == _selected_player_count
+		ThemeManager.style_button(btn, accent if active else pill_bg, Color.TRANSPARENT, on_accent if active else text_col, 999, 0, 8 if active else 0)
+
+	var deck_word := "1 Deck" if _selected_deck_count == 1 else "%d Decks" % _selected_deck_count
+	_hero_summary_label.text = "%s  •  %s  •  %d Players" % [preset_name, deck_word, _selected_player_count]
 
 
-func _build_current_match_config() -> Dictionary:
+func _refresh_custom_modal_style() -> void:
+	var tt := ThemeManager.get_table_theme()
+	var pill_bg: Color = tt["bg_pill"]
+	var accent: Color = tt["accent"]
+	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
+	var text_col: Color = tt["text_primary"]
+
+	var is_anyone := _custom_caller_mode == BluffConfig.BluffCallerMode.ANYONE
+	ThemeManager.style_button(_caller_anyone_btn, accent if is_anyone else pill_bg, Color.TRANSPARENT, on_accent if is_anyone else text_col, 999, 0, 6 if is_anyone else 0)
+	ThemeManager.style_button(_caller_next_btn, accent if not is_anyone else pill_bg, Color.TRANSPARENT, on_accent if not is_anyone else text_col, 999, 0, 6 if not is_anyone else 0)
+
+	ThemeManager.style_button(_pass_allow_btn, accent if _custom_allow_pass else pill_bg, Color.TRANSPARENT, on_accent if _custom_allow_pass else text_col, 999, 0, 6 if _custom_allow_pass else 0)
+	ThemeManager.style_button(_pass_block_btn, accent if not _custom_allow_pass else pill_bg, Color.TRANSPARENT, on_accent if not _custom_allow_pass else text_col, 999, 0, 6 if not _custom_allow_pass else 0)
+
+	ThemeManager.style_button(_seq_free_btn, accent if not _custom_sequential else pill_bg, Color.TRANSPARENT, on_accent if not _custom_sequential else text_col, 999, 0, 6 if not _custom_sequential else 0)
+	ThemeManager.style_button(_seq_strict_btn, accent if _custom_sequential else pill_bg, Color.TRANSPARENT, on_accent if _custom_sequential else text_col, 999, 0, 6 if _custom_sequential else 0)
+
+	for m in _max_card_buttons.keys():
+		var b: Button = _max_card_buttons[m]
+		var act := int(m) == _custom_max_cards
+		ThemeManager.style_button(b, accent if act else pill_bg, Color.TRANSPARENT, on_accent if act else text_col, 999, 0, 6 if act else 0)
+
+
+func _refresh_customize_highlights() -> void:
+	var tt := ThemeManager.get_table_theme()
+	var pill_bg: Color = tt["bg_pill"]
+	var elevated: Color = tt["bg_elevated"]
+	var accent: Color = tt["accent"]
+	var text_col: Color = tt["text_primary"]
+
+	for tid in _swatch_buttons.keys():
+		var item: Dictionary = _swatch_buttons[tid]
+		var btn: Button = item["button"]
+		var lbl: Label = item["label"]
+		var is_cur := str(tid) == ThemeManager.current_table_theme_id
+		var fill := elevated if is_cur else pill_bg
+		ThemeManager.style_button(btn, fill, accent if is_cur else Color.TRANSPARENT, text_col, 18, 2 if is_cur else 0, 10 if is_cur else 2)
+		lbl.add_theme_color_override("font_color", text_col)
+
+	for cid in _card_preview_buttons.keys():
+		var item: Dictionary = _card_preview_buttons[cid]
+		var btn: Button = item["button"]
+		var lbl: Label = item["label"]
+		var is_cur := str(cid) == ThemeManager.current_card_theme_id
+		var fill := elevated if is_cur else pill_bg
+		ThemeManager.style_button(btn, fill, accent if is_cur else Color.TRANSPARENT, text_col, 18, 2 if is_cur else 0, 10 if is_cur else 2)
+		lbl.add_theme_color_override("font_color", text_col)
+
+
+func _refresh_customize_toggles_style() -> void:
+	var tt := ThemeManager.get_table_theme()
+	var pill_bg: Color = tt["bg_pill"]
+	var accent: Color = tt["accent"]
+	var text_col: Color = tt["text_primary"]
+
+	_modal_sound_toggle.text = "Sound effects: %s" % ("Off" if ThemeManager.sound_muted else "On")
+	_modal_fps_toggle.text = "FPS overlay: %s" % ("On" if ThemeManager.fps_overlay_enabled else "Off")
+
+	var sound_on := not ThemeManager.sound_muted
+	var fps_on := ThemeManager.fps_overlay_enabled
+	ThemeManager.style_button(_modal_sound_toggle, Color(accent.r, accent.g, accent.b, 0.20) if sound_on else pill_bg, Color.TRANSPARENT, text_col, 999, 0, 0)
+	ThemeManager.style_button(_modal_fps_toggle, Color(accent.r, accent.g, accent.b, 0.20) if fps_on else pill_bg, Color.TRANSPARENT, text_col, 999, 0, 0)
+
+
+func _sync_sound_buttons() -> void:
+	_sound_btn.text = "Muted" if ThemeManager.sound_muted else "Sound"
+
+
+func _sync_fps_visibility() -> void:
+	_fps_pill.visible = ThemeManager.fps_overlay_enabled
+
+
+func _on_toggle_sound() -> void:
+	ThemeManager.set_sound_muted(not ThemeManager.sound_muted)
+	ThemeManager.vibrate_tap(8)
+	if not ThemeManager.sound_muted and _sfx != null:
+		_sfx.play_sfx("select")
+
+
+func _on_toggle_fps() -> void:
+	ThemeManager.set_fps_overlay_enabled(not ThemeManager.fps_overlay_enabled)
+	_play_tap_feedback(8)
+
+
+func _set_custom_caller(mode: int) -> void:
+	_custom_caller_mode = mode
+	_play_tap_feedback(8)
+	_refresh_custom_modal_style()
+
+
+func _set_custom_pass(allowed: bool) -> void:
+	_custom_allow_pass = allowed
+	_play_tap_feedback(8)
+	_refresh_custom_modal_style()
+
+
+func _set_custom_seq(seq: bool) -> void:
+	_custom_sequential = seq
+	_play_tap_feedback(8)
+	_refresh_custom_modal_style()
+
+
+func _open_custom_modal() -> void:
+	_refresh_custom_modal_style()
+	_custom_overlay.visible = true
+	_custom_overlay.modulate = Color(1, 1, 1, 0)
+	_custom_modal_panel.scale = Vector2(0.95, 0.95)
+	_custom_modal_panel.pivot_offset = _custom_modal_panel.size * 0.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_custom_overlay, "modulate:a", 1.0, 0.14)
+	tw.tween_property(_custom_modal_panel, "scale", Vector2.ONE, 0.16)
+
+
+func _close_custom_modal() -> void:
+	_play_tap_feedback(6)
+	_custom_overlay.visible = false
+	_refresh_setup_pills()
+
+
+func _on_custom_overlay_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if not _custom_modal_panel.get_global_rect().has_point(event.global_position):
+			_close_custom_modal()
+
+
+func _open_customize() -> void:
+	_play_tap_feedback(8)
+	_refresh_customize_highlights()
+	_refresh_customize_toggles_style()
+	_customize_overlay.visible = true
+	_customize_overlay.modulate = Color(1, 1, 1, 0)
+	_modal_panel.scale = Vector2(0.95, 0.95)
+	_modal_panel.pivot_offset = _modal_panel.size * 0.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_customize_overlay, "modulate:a", 1.0, 0.16)
+	tw.tween_property(_modal_panel, "scale", Vector2.ONE, 0.18)
+
+
+func _close_customize() -> void:
+	_play_tap_feedback(6)
+	_customize_overlay.visible = false
+
+
+func _on_overlay_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if not _modal_panel.get_global_rect().has_point(event.global_position):
+			_close_customize()
+
+
+func _on_select_table_theme(theme_id: String) -> void:
+	ThemeManager.set_table_theme(theme_id)
+	_play_tap_feedback(10)
+
+
+func _on_select_card_theme(theme_id: String) -> void:
+	ThemeManager.set_card_theme(theme_id)
+	_play_tap_feedback(10)
+
+
+func _on_game_tile_pressed(gid: String, playable: bool, title_str: String) -> void:
+	_play_tap_feedback(8)
+	if not playable:
+		_show_toast("%s is coming soon." % title_str, false)
+		return
+	_selected_game_id = gid
+	_refresh_selected_game()
+
+
+func _build_match_payload() -> Dictionary:
 	return {
-		"rule_preset": _selected_preset,
-		"rule_preset_name": BluffConfigScript.preset_label(_selected_preset),
-		"deck_count": _deck_count,
-		"player_count": _player_count,
+		"rule_preset": _selected_rule_preset,
+		"deck_count": _selected_deck_count,
+		"player_count": _selected_player_count,
+		"custom_caller_mode": _custom_caller_mode,
+		"custom_allow_pass": _custom_allow_pass,
+		"custom_max_cards": _custom_max_cards,
+		"custom_sequential": _custom_sequential,
 	}
 
 
 func _on_play_bots_pressed() -> void:
-	NetworkManager.configure_offline_bots(_player_count - 1)
-	NetworkManager.request_match_start(_selected_game_id, _build_current_match_config())
-	var meta := GameRegistry.get_game(_selected_game_id)
-	var entry_scene := str(meta.get("entry_scene", ""))
-	if bool(meta.get("is_playable_phase", false)) and not entry_scene.is_empty():
-		get_tree().change_scene_to_file(entry_scene)
-		return
-	_show_toast("Launching %s (%d players, %s, %d decks)..." % [
-		str(meta.get("title", _selected_game_id)),
-		_player_count,
-		BluffConfigScript.preset_label(_selected_preset),
-		_deck_count,
-	])
+	_play_tap_feedback(12)
+	var bot_count := clampi(_selected_player_count - 1, 1, 3)
+	NetworkManager.configure_offline_bots(bot_count)
+	var res := NetworkManager.request_match_start(_selected_game_id, _build_match_payload())
+	if res.get("ok", false):
+		var scene_path := str(res.get("entry_scene", ""))
+		if not scene_path.is_empty():
+			get_tree().change_scene_to_file(scene_path)
+			return
+	_show_toast(str(res.get("error", "Unable to start Bluff match.")), true)
 
 
 func _on_lan_pressed() -> void:
-	NetworkManager.room_config["game_id"] = _selected_game_id
-	NetworkManager.room_config["rule_preset"] = _selected_preset
-	NetworkManager.room_config["deck_count"] = _deck_count
-	NetworkManager.room_config["target_players"] = _player_count
+	_play_tap_feedback(10)
+	NetworkManager.configure_offline_bots(0)
+	NetworkManager.apply_hub_preferences({
+		"game_id": _selected_game_id,
+		"rule_preset": _selected_rule_preset,
+		"deck_count": _selected_deck_count,
+		"target_players": _selected_player_count,
+		"fill_with_bots": true,
+		"custom_caller_mode": _custom_caller_mode,
+		"custom_allow_pass": _custom_allow_pass,
+		"custom_max_cards": _custom_max_cards,
+		"custom_sequential": _custom_sequential,
+	})
 	get_tree().change_scene_to_file("res://hub/scenes/LanBrowser.tscn")
 
 
 func _on_online_pressed() -> void:
-	var res := NetworkManager.prepare_online_room()
-	NetworkManager.request_match_start(_selected_game_id, _build_current_match_config())
-	_show_toast("%s • Preset: %s (%d decks)" % [
-		str(res["message"]),
-		BluffConfigScript.preset_label(_selected_preset),
-		_deck_count,
-	])
+	_play_tap_feedback(8)
+	NetworkManager.prepare_online_room("")
+	_show_toast("Online Rooms arrive in Phase 4 — use PLAY SOLO or LAN Room.", false)
 
 
-func _show_toast(message: String) -> void:
-	_toast_label.text = message
-
-
-func _rebuild_customize_choices() -> void:
-	for child in _table_swatches_box.get_children():
-		child.queue_free()
-	for child in _card_previews_box.get_children():
-		child.queue_free()
-	_table_swatch_buttons.clear()
-	_card_preview_buttons.clear()
-
-	for t in ThemeManager.get_table_themes():
-		var tid: String = t["id"]
-		var btn := Button.new()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 96)
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.pressed.connect(func() -> void:
-			ThemeManager.set_table_theme(tid)
-			_show_toast("Table theme switched to %s (saved)." % t["name"])
-		)
-
-		var vbox := VBoxContainer.new()
-		vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-		vbox.offset_left = 10
-		vbox.offset_top = 10
-		vbox.offset_right = -10
-		vbox.offset_bottom = -10
-		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vbox.add_theme_constant_override("separation", 8)
-
-		var swatch := ColorRect.new()
-		swatch.custom_minimum_size = Vector2(0, 44)
-		swatch.color = t["bg_primary"]
-		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-		var lbl := Label.new()
-		lbl.text = t["name"]
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 14)
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-		vbox.add_child(swatch)
-		vbox.add_child(lbl)
-		btn.add_child(vbox)
-		_table_swatches_box.add_child(btn)
-		_table_swatch_buttons[tid] = {"button": btn, "label": lbl, "theme": t}
-
-	for c in ThemeManager.get_card_themes():
-		var cid: String = c["id"]
-		var btn := Button.new()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 175)
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.pressed.connect(func() -> void:
-			ThemeManager.set_card_theme(cid)
-			_show_toast("Card theme switched to %s (saved)." % c["name"])
-		)
-
-		var root_box := VBoxContainer.new()
-		root_box.set_anchors_preset(Control.PRESET_FULL_RECT)
-		root_box.offset_left = 14
-		root_box.offset_top = 12
-		root_box.offset_right = -14
-		root_box.offset_bottom = -12
-		root_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root_box.alignment = BoxContainer.ALIGNMENT_CENTER
-		root_box.add_theme_constant_override("separation", 10)
-
-		var cards_row := HBoxContainer.new()
-		cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		cards_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cards_row.add_theme_constant_override("separation", 10)
-
-		var face_spade := _create_mini_card_face("A", "♠", c["card_bg"], c["card_border"], c["suit_black"])
-		var face_heart := _create_mini_card_face("K", "♥", c["card_bg"], c["card_border"], c["suit_red"])
-		var back_card := _create_mini_card_back(c["card_back"], c["card_back_accent"])
-		cards_row.add_child(face_spade)
-		cards_row.add_child(face_heart)
-		cards_row.add_child(back_card)
-
-		var title_lbl := Label.new()
-		title_lbl.text = c["name"]
-		title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title_lbl.add_theme_font_size_override("font_size", 15)
-		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-		root_box.add_child(cards_row)
-		root_box.add_child(title_lbl)
-		btn.add_child(root_box)
-		_card_previews_box.add_child(btn)
-		_card_preview_buttons[cid] = {"button": btn, "label": title_lbl, "theme": c}
-
-
-func _create_mini_card_face(rank_txt: String, suit_txt: String, bg: Color, border: Color, ink: Color) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(62, 88)
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_stylebox_override("panel", _make_box(bg, border, 8, 2))
-
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var r_lbl := Label.new()
-	r_lbl.text = rank_txt
-	r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	r_lbl.add_theme_color_override("font_color", ink)
-	r_lbl.add_theme_font_size_override("font_size", 20)
-	r_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var s_lbl := Label.new()
-	s_lbl.text = suit_txt
-	s_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	s_lbl.add_theme_color_override("font_color", ink)
-	s_lbl.add_theme_font_size_override("font_size", 22)
-	s_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	box.add_child(r_lbl)
-	box.add_child(s_lbl)
-	card.add_child(box)
-	return card
-
-
-func _create_mini_card_back(bg: Color, accent: Color) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(62, 88)
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_stylebox_override("panel", _make_box(bg, accent, 8, 2))
-
-	var lbl := Label.new()
-	lbl.text = "✦"
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_color_override("font_color", accent)
-	lbl.add_theme_font_size_override("font_size", 22)
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(lbl)
-	return card
-
-
-func _apply_theme() -> void:
+func _show_toast(msg: String, is_alert: bool) -> void:
 	var tt := ThemeManager.get_table_theme()
-	var ct := ThemeManager.get_card_theme()
+	var pill_fill: Color = tt["coral"] if is_alert else tt["bg_elevated"]
+	var text_ink: Color = tt.get("text_on_coral", ThemeManager.contrast_ink(pill_fill)) if is_alert else tt["text_primary"]
 
-	_bg_rect.color = tt["bg_primary"]
-	_theme_indicator.text = "Table: %s  •  Deck: %s" % [tt["name"], ct["name"]]
+	_toast_label.text = msg
+	_toast_label.add_theme_color_override("font_color", text_ink)
+	_floating_toast_pill.add_theme_stylebox_override(
+		"panel",
+		ThemeManager.make_stylebox(pill_fill, tt["trim_color"] if not is_alert else Color.TRANSPARENT, 999, 1 if not is_alert else 0, 16, Vector2(0, 6))
+	)
+	_floating_toast_pill.visible = true
+	_floating_toast_pill.modulate = Color(1, 1, 1, 0)
 
-	_top_bar_panel.add_theme_stylebox_override("panel", _make_box(tt["bg_elevated"], tt["border"], 14, 1))
-	_theme_badge_panel.add_theme_stylebox_override("panel", _make_box(tt["bg_surface"], tt["accent"], 10, 1))
-	_games_panel.add_theme_stylebox_override("panel", _make_box(tt["bg_elevated"], tt["border"], 16, 1))
-	_lobby_panel.add_theme_stylebox_override("panel", _make_box(tt["bg_surface"], tt["border"], 16, 1))
-	_options_panel.add_theme_stylebox_override("panel", _make_box(tt["bg_elevated"], tt["border"], 12, 1))
-	_toast_panel.add_theme_stylebox_override("panel", _make_box(tt["bg_elevated"], tt["accent"], 10, 1))
-	_modal_panel.add_theme_stylebox_override("panel", _make_box(tt["bg_elevated"], tt["accent"], 18, 2))
-
-	for lbl in [_app_title, _selected_title, _deck_value_label, _modal_title]:
-		lbl.add_theme_color_override("font_color", tt["text_primary"])
-	for lbl in [_subtitle, _selected_desc, _games_section_label, _preset_label, _deck_label, _players_label, _mode_section_label, _table_section_label, _card_section_label]:
-		lbl.add_theme_color_override("font_color", tt["text_muted"])
-	_theme_indicator.add_theme_color_override("font_color", tt["text_primary"])
-	_selected_badge.add_theme_color_override("font_color", tt["accent"])
-	_toast_label.add_theme_color_override("font_color", tt["text_primary"])
-
-	_style_button(_customize_btn, tt["bg_surface"], tt["accent"], tt["text_primary"], 10)
-	_style_button(_close_customize_btn, tt["accent"], tt["accent"], tt["bg_elevated"], 10)
-	_style_button(_bots_btn, tt["accent"], tt["accent"], tt["bg_elevated"], 12)
-	_style_button(_lan_btn, tt["bg_elevated"], tt["border"], tt["text_primary"], 12)
-	_style_button(_online_btn, tt["bg_elevated"], tt["border"], tt["text_primary"], 12)
-	_style_button(_deck_minus_btn, tt["bg_surface"], tt["border"], tt["text_primary"], 10)
-	_style_button(_deck_plus_btn, tt["bg_surface"], tt["border"], tt["text_primary"], 10)
-	_style_button(_rule_preset_option, tt["bg_surface"], tt["border"], tt["text_primary"], 10)
-	for cnt in _player_count_buttons.keys():
-		var btn: Button = _player_count_buttons[cnt]
-		var is_sel: bool = (int(cnt) == _player_count)
-		_style_button(
-			btn,
-			tt["accent"] if is_sel else tt["bg_surface"],
-			tt["accent"] if is_sel else tt["border"],
-			tt["bg_elevated"] if is_sel else tt["text_primary"],
-			10,
-			2 if is_sel else 1
-		)
-
-	for gid in _cartridge_buttons.keys():
-		var btn: Button = _cartridge_buttons[gid]
-		var selected: bool = (str(gid) == _selected_game_id)
-		var border_col: Color = tt["accent"] if selected else tt["border"]
-		var bg_col: Color = tt["bg_surface"] if selected else tt["bg_primary"]
-		_style_button(btn, bg_col, border_col, tt["text_primary"], 12, 2 if selected else 1)
-
-	_refresh_customize_selection_styles()
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	if is_inside_tree():
+		_toast_tween = create_tween()
+		_toast_tween.tween_property(_floating_toast_pill, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_toast_tween.tween_interval(2.5)
+		_toast_tween.tween_property(_floating_toast_pill, "modulate:a", 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_toast_tween.tween_callback(func() -> void: _floating_toast_pill.visible = false)
 
 
-func _refresh_customize_selection_styles() -> void:
-	var tt := ThemeManager.get_table_theme()
-	_apply_choice_group_styles(_table_swatch_buttons, ThemeManager.current_table_theme_id, tt)
-	_apply_choice_group_styles(_card_preview_buttons, ThemeManager.current_card_theme_id, tt)
-
-
-func _apply_choice_group_styles(group: Dictionary, active_id: String, tt: Dictionary) -> void:
-	for item_id in group.keys():
-		var entry: Dictionary = group[item_id]
-		var btn: Button = entry["button"]
-		var lbl: Label = entry["label"]
-		var selected: bool = (str(item_id) == active_id)
-		_style_button(
-			btn,
-			tt["bg_surface"] if selected else tt["bg_primary"],
-			tt["accent"] if selected else tt["border"],
-			tt["text_primary"],
-			12,
-			3 if selected else 1
-		)
-		lbl.add_theme_color_override("font_color", tt["accent"] if selected else tt["text_primary"])
-
-
-func _style_button(btn: Control, bg: Color, border: Color, text_col: Color, radius: int, border_w: int = 1) -> void:
-	ThemeManager.style_button(btn, bg, border, text_col, radius, border_w)
-
-
-func _make_box(bg: Color, border: Color, radius: int, border_w: int = 1) -> StyleBoxFlat:
-	return ThemeManager.make_stylebox(bg, border, radius, border_w)
+func _play_tap_feedback(ms: int = 8) -> void:
+	ThemeManager.vibrate_tap(ms)
+	if _sfx != null and not ThemeManager.sound_muted:
+		_sfx.play_sfx("select")

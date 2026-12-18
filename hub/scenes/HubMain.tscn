@@ -18,7 +18,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.055, 0.255, 0.176, 1)
+color = Color(0.043, 0.051, 0.075, 1)
 
 [node name="SafeMargin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -27,284 +27,423 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 22
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 22
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
 
 [node name="MainVBox" type="VBoxContainer" parent="SafeMargin"]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 10
 
-[node name="TopBarPanel" type="PanelContainer" parent="SafeMargin/MainVBox"]
+[node name="TopBarHBox" type="HBoxContainer" parent="SafeMargin/MainVBox"]
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
+theme_override_constants/separation = 12
 
-[node name="TopBarMargin" type="MarginContainer" parent="SafeMargin/MainVBox/TopBarPanel"]
+[node name="BrandHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/TopBarHBox"]
 layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 12
+theme_override_constants/separation = 10
 
-[node name="TopBarHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/TopBarPanel/TopBarMargin"]
+[node name="BrandDot" type="PanelContainer" parent="SafeMargin/MainVBox/TopBarHBox/BrandHBox"]
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
-theme_override_constants/separation = 16
+size_flags_vertical = 4
 
-[node name="TitleGroup" type="VBoxContainer" parent="SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
+[node name="BrandGlyph" type="Label" parent="SafeMargin/MainVBox/TopBarHBox/BrandHBox/BrandDot"]
+layout_mode = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_font_sizes/font_size = 18
+text = "♠"
+
+[node name="AppTitleLabel" type="Label" parent="SafeMargin/MainVBox/TopBarHBox/BrandHBox"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 22
+text = "Pocket Play"
+
+[node name="GameSwitcherHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/TopBarHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 8
+alignment = 1
 
-[node name="AppTitle" type="Label" parent="SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/TitleGroup"]
+[node name="TopActionsHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/TopBarHBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
-text = "Pocket Play Hub"
+size_flags_vertical = 4
+theme_override_constants/separation = 10
 
-[node name="Subtitle" type="Label" parent="SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/TitleGroup"]
+[node name="FpsPill" type="PanelContainer" parent="SafeMargin/MainVBox/TopBarHBox/TopActionsHBox"]
+visible = false
+custom_minimum_size = Vector2(78, 40)
 layout_mode = 2
+size_flags_vertical = 4
+
+[node name="FpsMargin" type="MarginContainer" parent="SafeMargin/MainVBox/TopBarHBox/TopActionsHBox/FpsPill"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 4
+
+[node name="FpsLabel" type="Label" parent="SafeMargin/MainVBox/TopBarHBox/TopActionsHBox/FpsPill/FpsMargin"]
+layout_mode = 2
+horizontal_alignment = 1
+vertical_alignment = 1
 theme_override_font_sizes/font_size = 13
-text = "Multi-Game Cartridge Shell  •  Milestone 1"
+text = "120 FPS"
 
-[node name="ThemeBadgePanel" type="PanelContainer" parent="SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
+[node name="SoundButton" type="Button" parent="SafeMargin/MainVBox/TopBarHBox/TopActionsHBox"]
+custom_minimum_size = Vector2(92, 40)
 layout_mode = 2
 size_flags_vertical = 4
+theme_override_font_sizes/font_size = 15
+text = "Sound"
 
-[node name="ThemeBadgeMargin" type="MarginContainer" parent="SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/ThemeBadgePanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 8
-
-[node name="ThemeIndicatorLabel" type="Label" parent="SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox/ThemeBadgePanel/ThemeBadgeMargin"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "Table: Classic Felt  •  Deck: Classic White"
-
-[node name="CustomizeButton" type="Button" parent="SafeMargin/MainVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
-custom_minimum_size = Vector2(150, 48)
+[node name="CustomizeButton" type="Button" parent="SafeMargin/MainVBox/TopBarHBox/TopActionsHBox"]
+custom_minimum_size = Vector2(98, 40)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 16
-text = "Customize"
+theme_override_font_sizes/font_size = 15
+text = "Themes"
 
 [node name="ContentHBox" type="HBoxContainer" parent="SafeMargin/MainVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 18
+theme_override_constants/separation = 14
 
-[node name="GamesPanel" type="PanelContainer" parent="SafeMargin/MainVBox/ContentHBox"]
-custom_minimum_size = Vector2(360, 0)
-layout_mode = 2
-
-[node name="GamesMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/GamesPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 16
-
-[node name="GamesVBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/GamesPanel/GamesMargin"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="SectionTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/GamesPanel/GamesMargin/GamesVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "GAME CARTRIDGES"
-
-[node name="CartridgeScroll" type="ScrollContainer" parent="SafeMargin/MainVBox/ContentHBox/GamesPanel/GamesMargin/GamesVBox"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="CartridgeList" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/GamesPanel/GamesMargin/GamesVBox/CartridgeScroll"]
+[node name="HeroCard" type="PanelContainer" parent="SafeMargin/MainVBox/ContentHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 10
+size_flags_stretch_ratio = 0.44
 
-[node name="LobbyPanel" type="PanelContainer" parent="SafeMargin/MainVBox/ContentHBox"]
+[node name="HeroBgClip" type="Panel" parent="SafeMargin/MainVBox/ContentHBox/HeroCard"]
+clip_children = 1
 layout_mode = 2
-size_flags_horizontal = 3
+mouse_filter = 2
 
-[node name="LobbyMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 22
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 22
-theme_override_constants/margin_bottom = 20
+[node name="HeroGradient" type="TextureRect" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroBgClip"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
 
-[node name="LobbyVBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin"]
+[node name="HeroMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/HeroCard"]
 layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="HeaderRow" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="GameHeaderVBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/HeaderRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
-
-[node name="SelectedGameTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/HeaderRow/GameHeaderVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 30
-text = "Bluff"
-
-[node name="SelectedGameDesc" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/HeaderRow/GameHeaderVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Classic social deception card game."
-autowrap_mode = 3
-
-[node name="SelectedGameBadge" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/HeaderRow"]
-layout_mode = 2
-size_flags_vertical = 0
-theme_override_font_sizes/font_size = 15
-text = "2–8 Players"
-
-[node name="MatchOptionsPanel" type="PanelContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox"]
-layout_mode = 2
-
-[node name="OptionsMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 16
+theme_override_constants/margin_left = 20
 theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 16
+theme_override_constants/margin_right = 20
 theme_override_constants/margin_bottom = 14
 
-[node name="OptionsHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin"]
-layout_mode = 2
-theme_override_constants/separation = 24
-
-[node name="PresetBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="PresetLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PresetBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "Rule Preset"
-
-[node name="RulePresetOption" type="OptionButton" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PresetBox"]
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-
-[node name="DeckBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="DeckLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "Deck Count (1–4)"
-
-[node name="DeckStepperHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="DeckMinusButton" type="Button" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox"]
-custom_minimum_size = Vector2(52, 48)
-layout_mode = 2
-theme_override_font_sizes/font_size = 20
-text = "-"
-
-[node name="DeckValueLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox"]
-custom_minimum_size = Vector2(96, 48)
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "1 Deck"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="DeckPlusButton" type="Button" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox"]
-custom_minimum_size = Vector2(52, 48)
-layout_mode = 2
-theme_override_font_sizes/font_size = 20
-text = "+"
-
-[node name="PlayersBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="PlayersLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "Players"
-
-[node name="PlayersHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox"]
+[node name="HeroVBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Players2Button" type="Button" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox"]
-custom_minimum_size = Vector2(48, 48)
+[node name="SelectedGameTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "2"
+theme_override_font_sizes/font_size = 28
+text = "Bluff"
 
-[node name="Players3Button" type="Button" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox"]
-custom_minimum_size = Vector2(48, 48)
+[node name="SelectedGameDesc" type="Label" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "3"
+theme_override_font_sizes/font_size = 15
+text = "Play face-down claims, catch lies, empty your hand."
+autowrap_mode = 3
 
-[node name="Players4Button" type="Button" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox"]
-custom_minimum_size = Vector2(48, 48)
+[node name="HeroFanHost" type="Control" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox"]
+custom_minimum_size = Vector2(216, 118)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "4"
+size_flags_horizontal = 4
+size_flags_vertical = 6
+mouse_filter = 2
 
-[node name="ModeSectionLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox"]
+[node name="HeroSummaryPill" type="PanelContainer" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "SELECT SESSION MODE"
+size_flags_horizontal = 4
 
-[node name="ModeButtonsHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox"]
+[node name="HeroSummaryMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox/HeroSummaryPill"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 5
 
-[node name="BotsButton" type="Button" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeButtonsHBox"]
-custom_minimum_size = Vector2(0, 62)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "Play vs Bots"
-
-[node name="LanButton" type="Button" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeButtonsHBox"]
-custom_minimum_size = Vector2(0, 62)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "LAN"
-
-[node name="OnlineButton" type="Button" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeButtonsHBox"]
-custom_minimum_size = Vector2(0, 62)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "Online Room"
-
-[node name="Spacer" type="Control" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="ToastPanel" type="PanelContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox"]
-layout_mode = 2
-
-[node name="ToastMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ToastPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 12
-
-[node name="ToastLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ToastPanel/ToastMargin"]
+[node name="HeroSummaryLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox/HeroSummaryPill/HeroSummaryMargin"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "Ready — pick a Rule Preset, Deck Count, and Session Mode."
-autowrap_mode = 3
+text = "Free-Rank • 1 Deck • 4 Players"
+
+[node name="SetupCard" type="PanelContainer" parent="SafeMargin/MainVBox/ContentHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.56
+
+[node name="SetupMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="SetupVBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="RulesSectionVBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="RulesHeaderHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="RulesTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+text = "Rules"
+
+[node name="RuleSummaryLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 13
+text = "Free lead on clear • Anyone calls"
+horizontal_alignment = 2
+vertical_alignment = 1
+clip_text = true
+
+[node name="RulesPillRow" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="DecksRow" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="DecksTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow"]
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+text = "Decks"
+
+[node name="DecksPillRow" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="PlayersRow" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PlayersTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow"]
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+text = "Players"
+
+[node name="PlayersPillRow" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="BottomActionBarHBox" type="HBoxContainer" parent="SafeMargin/MainVBox"]
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LanButton" type="Button" parent="SafeMargin/MainVBox/BottomActionBarHBox"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+size_flags_stretch_ratio = 0.25
+theme_override_font_sizes/font_size = 16
+text = "LAN Room"
+
+[node name="OnlineButton" type="Button" parent="SafeMargin/MainVBox/BottomActionBarHBox"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+size_flags_stretch_ratio = 0.25
+theme_override_font_sizes/font_size = 16
+text = "Online Room"
+
+[node name="BotsButton" type="Button" parent="SafeMargin/MainVBox/BottomActionBarHBox"]
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+size_flags_stretch_ratio = 0.50
+theme_override_font_sizes/font_size = 19
+text = "PLAY SOLO"
+
+[node name="FloatingToastPill" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 62.0
+offset_right = 220.0
+offset_bottom = 102.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="ToastMargin" type="MarginContainer" parent="FloatingToastPill"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
+
+[node name="ToastLabel" type="Label" parent="FloatingToastPill/ToastMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 15
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CustomRulesOverlay" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.62)
+
+[node name="Center" type="CenterContainer" parent="CustomRulesOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CustomModalPanel" type="PanelContainer" parent="CustomRulesOverlay/Center"]
+custom_minimum_size = Vector2(540, 0)
+layout_mode = 2
+
+[node name="CustomModalMargin" type="MarginContainer" parent="CustomRulesOverlay/Center/CustomModalPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 18
+
+[node name="CustomVBox" type="VBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CustomHeader" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+layout_mode = 2
+
+[node name="CustomTitle" type="Label" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CustomHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Custom Bluff Rules"
+
+[node name="CustomApplyButton" type="Button" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CustomHeader"]
+custom_minimum_size = Vector2(104, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Apply"
+
+[node name="CallerRow" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CallerLbl" type="Label" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CallerRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Bluff caller"
+
+[node name="CallerAnyoneBtn" type="Button" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CallerRow"]
+custom_minimum_size = Vector2(114, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Anyone"
+
+[node name="CallerNextBtn" type="Button" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/CallerRow"]
+custom_minimum_size = Vector2(124, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Next Only"
+
+[node name="PassRow" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PassLbl" type="Label" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/PassRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Allow pass"
+
+[node name="PassAllowBtn" type="Button" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/PassRow"]
+custom_minimum_size = Vector2(114, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "On"
+
+[node name="PassBlockBtn" type="Button" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/PassRow"]
+custom_minimum_size = Vector2(124, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Off"
+
+[node name="SeqRow" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SeqLbl" type="Label" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/SeqRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Rank mode"
+
+[node name="SeqFreeBtn" type="Button" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/SeqRow"]
+custom_minimum_size = Vector2(114, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Free-Rank"
+
+[node name="SeqStrictBtn" type="Button" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/SeqRow"]
+custom_minimum_size = Vector2(124, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "A–K order"
+
+[node name="MaxRow" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MaxLbl" type="Label" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/MaxRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Max cards / turn"
+
+[node name="MaxBtnsHBox" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox/MaxRow"]
+layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="CustomizeOverlay" type="ColorRect" parent="."]
 visible = false
@@ -314,7 +453,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.7)
+color = Color(0, 0, 0, 0.62)
 
 [node name="Center" type="CenterContainer" parent="CustomizeOverlay"]
 layout_mode = 1
@@ -325,50 +464,67 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="ModalPanel" type="PanelContainer" parent="CustomizeOverlay/Center"]
-custom_minimum_size = Vector2(900, 520)
+custom_minimum_size = Vector2(840, 384)
 layout_mode = 2
 
 [node name="ModalMargin" type="MarginContainer" parent="CustomizeOverlay/Center/ModalPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 16
 
 [node name="ModalVBox" type="VBoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="ModalHeader" type="HBoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
 layout_mode = 2
+theme_override_constants/separation = 12
 
 [node name="ModalTitle" type="Label" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ModalHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 24
-text = "Customize Table & Deck"
+theme_override_font_sizes/font_size = 22
+text = "Appearance & Options"
 
 [node name="CloseButton" type="Button" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ModalHeader"]
-custom_minimum_size = Vector2(110, 46)
+custom_minimum_size = Vector2(98, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "Done"
 
 [node name="TableSectionLabel" type="Label" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "TABLE BACKGROUND"
+theme_override_font_sizes/font_size = 14
+text = "Tabletop style"
 
 [node name="TableSwatchesHBox" type="HBoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="CardSectionLabel" type="Label" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "CARD THEME"
+theme_override_font_sizes/font_size = 14
+text = "Card style"
 
 [node name="CardPreviewsHBox" type="HBoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
+
+[node name="PrefsRowHBox" type="HBoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ModalSoundToggle" type="Button" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/PrefsRowHBox"]
+custom_minimum_size = Vector2(180, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Sound effects: On"
+
+[node name="ModalFpsToggle" type="Button" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/PrefsRowHBox"]
+custom_minimum_size = Vector2(180, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "FPS overlay: Off"

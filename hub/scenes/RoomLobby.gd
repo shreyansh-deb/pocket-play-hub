@@ -4,8 +4,10 @@ extends Control
 
 const BluffConfigScript := preload("res://games/bluff/core/BluffConfig.gd")
 const LanDiscoveryScript := preload("res://hub/network/LanDiscovery.gd")
+const BOT_SLOT_NAMES := ["Nova", "Raze", "Koi"]
 
 @onready var _bg_rect: ColorRect = $Background
+@onready var _safe_margin: MarginContainer = $SafeMargin
 @onready var _top_bar_panel: PanelContainer = $SafeMargin/RootVBox/TopBarPanel
 @onready var _room_title_label: Label = $SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox/RoomTitleLabel
 @onready var _ip_badge_panel: PanelContainer = $SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox/IpBadgePanel
@@ -18,10 +20,10 @@ const LanDiscoveryScript := preload("res://hub/network/LanDiscovery.gd")
 
 @onready var _settings_panel: PanelContainer = $SafeMargin/RootVBox/ContentHBox/SettingsPanel
 @onready var _settings_title: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SettingsTitle
-@onready var _game_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/GameLabel
-@onready var _game_option: OptionButton = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/GameOption
-@onready var _preset_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/PresetLabel
-@onready var _preset_option: OptionButton = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/PresetOption
+@onready var _game_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SelectorsRow/GameCol/GameLabel
+@onready var _game_option: OptionButton = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SelectorsRow/GameCol/GameOption
+@onready var _preset_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SelectorsRow/PresetCol/PresetLabel
+@onready var _preset_option: OptionButton = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SelectorsRow/PresetCol/PresetOption
 @onready var _deck_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/DeckBox/DeckLabel
 @onready var _deck_minus_btn: Button = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/DeckBox/DeckHBox/DeckMinusButton
 @onready var _deck_value_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/DeckBox/DeckHBox/DeckValueLabel
@@ -50,8 +52,14 @@ func _ready() -> void:
 	}
 	_populate_options()
 	_connect_signals()
+	_refresh_safe_area()
+	get_tree().root.size_changed.connect(_refresh_safe_area)
 	_refresh_lobby()
 	_apply_theme()
+
+
+func _refresh_safe_area() -> void:
+	ThemeManager.apply_safe_margins(_safe_margin, 16, 8, 16, 10)
 
 
 func _populate_options() -> void:
@@ -210,13 +218,13 @@ func _rebuild_players_list() -> void:
 		var target := clampi(int(rc.get("target_players", 4)), 2, 4)
 		var bot_slots := maxi(0, target - pids.size())
 		for b in range(bot_slots):
-			_add_player_row("Bot %d" % (b + 1), "BOT FILL", tt["text_muted"], tt)
+			_add_player_row(BOT_SLOT_NAMES[b % BOT_SLOT_NAMES.size()], "AI FILL", tt["text_muted"], tt)
 
 
 func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, tt: Dictionary) -> void:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(0, 52)
-	panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_primary"], tt["border"], 10, 1))
+	panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_pill"], Color.TRANSPARENT, 16, 0, 4))
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 14)
@@ -248,13 +256,13 @@ func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, tt: 
 
 func _apply_theme() -> void:
 	var tt := ThemeManager.get_table_theme()
-	_bg_rect.color = tt["bg_primary"]
+	ThemeManager.apply_table_backdrop(_bg_rect, false)
 
-	_top_bar_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt["border"], 14, 1))
-	_ip_badge_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], tt["accent"], 10, 1))
-	_players_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt["border"], 16, 1))
-	_settings_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], tt["border"], 16, 1))
-	_bottom_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt["border"], 14, 1))
+	_top_bar_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 22, 0, 12))
+	_ip_badge_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color(tt["accent"].r, tt["accent"].g, tt["accent"].b, 0.20), Color.TRANSPARENT, 999, 0, 0))
+	_players_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 26, 0, 14))
+	_settings_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 26, 0, 14))
+	_bottom_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 22, 0, 12))
 
 	for lbl in [_room_title_label, _ip_badge_label, _players_title, _settings_title, _deck_value_label, _status_label]:
 		lbl.add_theme_color_override("font_color", tt["text_primary"])
@@ -262,22 +270,27 @@ func _apply_theme() -> void:
 		lbl.add_theme_color_override("font_color", tt["text_muted"])
 	_fill_bots_toggle.add_theme_color_override("font_color", tt["text_primary"])
 
-	ThemeManager.style_button(_leave_btn, tt["bg_surface"], tt["border"], tt["text_primary"], 10)
-	ThemeManager.style_button(_game_option, tt["bg_elevated"], tt["border"], tt["text_primary"], 10)
-	ThemeManager.style_button(_preset_option, tt["bg_elevated"], tt["border"], tt["text_primary"], 10)
-	ThemeManager.style_button(_deck_minus_btn, tt["bg_elevated"], tt["border"], tt["text_primary"], 10)
-	ThemeManager.style_button(_deck_plus_btn, tt["bg_elevated"], tt["border"], tt["text_primary"], 10)
-	ThemeManager.style_button(_start_btn, tt["accent"], tt["accent"], tt["bg_elevated"], 12, 2)
+	for btn in [_leave_btn, _deck_minus_btn, _deck_plus_btn, _start_btn, _ready_btn, _target_2_btn, _target_3_btn, _target_4_btn]:
+		ThemeManager.attach_press_feel(btn, 8)
+
+	ThemeManager.style_button(_leave_btn, tt["bg_pill"], Color.TRANSPARENT, tt["text_primary"], 999, 0, 4)
+	ThemeManager.style_button(_game_option, tt["bg_pill"], Color.TRANSPARENT, tt["text_primary"], 14, 0, 0)
+	ThemeManager.style_button(_preset_option, tt["bg_pill"], Color.TRANSPARENT, tt["text_primary"], 14, 0, 0)
+	ThemeManager.style_button(_deck_minus_btn, tt["bg_pill"], Color.TRANSPARENT, tt["text_primary"], 999, 0, 0)
+	ThemeManager.style_button(_deck_plus_btn, tt["bg_pill"], Color.TRANSPARENT, tt["text_primary"], 999, 0, 0)
+	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(tt["accent"]))
+	ThemeManager.style_button(_start_btn, tt["accent"], Color.TRANSPARENT, on_accent, 999, 0, 14)
 
 	var local_info: Dictionary = NetworkManager.players.get(NetworkManager.local_player_id, {})
 	var is_ready := bool(local_info.get("ready", false))
 	ThemeManager.style_button(
 		_ready_btn,
-		tt["accent"] if is_ready else tt["bg_surface"],
-		tt["accent"],
-		tt["bg_elevated"] if is_ready else tt["text_primary"],
-		12,
-		2
+		tt["accent"] if is_ready else tt["bg_elevated"],
+		Color.TRANSPARENT,
+		on_accent if is_ready else tt["text_primary"],
+		999,
+		0,
+		10
 	)
 
 	var target_players := clampi(int(NetworkManager.room_config.get("target_players", 4)), 2, 4)
@@ -286,9 +299,10 @@ func _apply_theme() -> void:
 		var is_sel: bool = (int(cnt) == target_players)
 		ThemeManager.style_button(
 			btn,
-			tt["accent"] if is_sel else tt["bg_elevated"],
-			tt["accent"] if is_sel else tt["border"],
-			tt["bg_elevated"] if is_sel else tt["text_primary"],
-			10,
-			2 if is_sel else 1
+			tt["accent"] if is_sel else tt["bg_pill"],
+			Color.TRANSPARENT,
+			on_accent if is_sel else tt["text_primary"],
+			999,
+			0,
+			8 if is_sel else 0
 		)

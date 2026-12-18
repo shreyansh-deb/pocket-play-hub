@@ -27,39 +27,39 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 22
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 22
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
 
 [node name="RootVBox" type="VBoxContainer" parent="SafeMargin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="TopBarPanel" type="PanelContainer" parent="SafeMargin/RootVBox"]
 layout_mode = 2
 
 [node name="TopBarMargin" type="MarginContainer" parent="SafeMargin/RootVBox/TopBarPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
 
 [node name="TopBarHBox" type="HBoxContainer" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
 [node name="BackButton" type="Button" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
-custom_minimum_size = Vector2(110, 46)
+custom_minimum_size = Vector2(96, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "Back"
 
 [node name="TitleLabel" type="Label" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 20
 text = "LAN Multiplayer"
 
 [node name="NicknamePromptLabel" type="Label" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
@@ -68,35 +68,35 @@ theme_override_font_sizes/font_size = 14
 text = "Nickname:"
 
 [node name="NicknameInput" type="LineEdit" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
-custom_minimum_size = Vector2(230, 46)
+custom_minimum_size = Vector2(180, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 placeholder_text = "Player_0001"
 max_length = 20
 
 [node name="ContentHBox" type="HBoxContainer" parent="SafeMargin/RootVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 18
+theme_override_constants/separation = 14
 
 [node name="HostPanel" type="PanelContainer" parent="SafeMargin/RootVBox/ContentHBox"]
-custom_minimum_size = Vector2(390, 0)
+custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 
 [node name="HostMargin" type="MarginContainer" parent="SafeMargin/RootVBox/ContentHBox/HostPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
 
 [node name="HostVBox" type="VBoxContainer" parent="SafeMargin/RootVBox/ContentHBox/HostPanel/HostMargin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 8
 
 [node name="HostSectionTitle" type="Label" parent="SafeMargin/RootVBox/ContentHBox/HostPanel/HostMargin/HostVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "Host Room"
 
 [node name="LocalIpLabel" type="Label" parent="SafeMargin/RootVBox/ContentHBox/HostPanel/HostMargin/HostVBox"]
@@ -110,23 +110,23 @@ theme_override_font_sizes/font_size = 13
 text = "Room Name"
 
 [node name="RoomNameInput" type="LineEdit" parent="SafeMargin/RootVBox/ContentHBox/HostPanel/HostMargin/HostVBox"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 placeholder_text = "Pocket Table"
 max_length = 28
 
 [node name="HostHintLabel" type="Label" parent="SafeMargin/RootVBox/ContentHBox/HostPanel/HostMargin/HostVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_font_sizes/font_size = 14
-text = "Creates an ENet LAN server on port 7777 and broadcasts a UDP discovery beacon on port 45678."
+theme_override_font_sizes/font_size = 13
+text = "Starts an ENet LAN server on port 7777 with UDP discovery (:45678)."
 autowrap_mode = 3
 
 [node name="HostButton" type="Button" parent="SafeMargin/RootVBox/ContentHBox/HostPanel/HostMargin/HostVBox"]
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "Host LAN Room"
 
 [node name="JoinPanel" type="PanelContainer" parent="SafeMargin/RootVBox/ContentHBox"]
@@ -135,14 +135,14 @@ size_flags_horizontal = 3
 
 [node name="JoinMargin" type="MarginContainer" parent="SafeMargin/RootVBox/ContentHBox/JoinPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
 
 [node name="JoinVBox" type="VBoxContainer" parent="SafeMargin/RootVBox/ContentHBox/JoinPanel/JoinMargin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="JoinHeaderHBox" type="HBoxContainer" parent="SafeMargin/RootVBox/ContentHBox/JoinPanel/JoinMargin/JoinVBox"]
 layout_mode = 2
@@ -150,7 +150,7 @@ layout_mode = 2
 [node name="JoinSectionTitle" type="Label" parent="SafeMargin/RootVBox/ContentHBox/JoinPanel/JoinMargin/JoinVBox/JoinHeaderHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "Join Room"
 
 [node name="ScanLabel" type="Label" parent="SafeMargin/RootVBox/ContentHBox/JoinPanel/JoinMargin/JoinVBox/JoinHeaderHBox"]
@@ -177,16 +177,16 @@ layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="DirectIpInput" type="LineEdit" parent="SafeMargin/RootVBox/ContentHBox/JoinPanel/JoinMargin/JoinVBox/DirectIpHBox"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 placeholder_text = "192.168.x.x (or ip:port)"
 
 [node name="JoinIpButton" type="Button" parent="SafeMargin/RootVBox/ContentHBox/JoinPanel/JoinMargin/JoinVBox/DirectIpHBox"]
-custom_minimum_size = Vector2(140, 48)
+custom_minimum_size = Vector2(116, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "Join IP"
 
 [node name="StatusPanel" type="PanelContainer" parent="SafeMargin/RootVBox"]
@@ -194,10 +194,10 @@ layout_mode = 2
 
 [node name="StatusMargin" type="MarginContainer" parent="SafeMargin/RootVBox/StatusPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
 
 [node name="StatusLabel" type="Label" parent="SafeMargin/RootVBox/StatusPanel/StatusMargin"]
 layout_mode = 2

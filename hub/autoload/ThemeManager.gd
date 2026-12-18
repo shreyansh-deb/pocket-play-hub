@@ -1,140 +1,297 @@
 extends Node
-## Client-side visual theme manager for Table Background & Card Deck presets.
-## Persists selections locally in user://settings.cfg without affecting networked game state.
+## Client-side visual & tactile theme engine for Pocket Play Hub.
+## Provides 5 tabletop surface themes with procedural rail/trim shaders,
+## 3 card styles, Android safe-area helpers, Plus Jakarta Sans fonts, and micro-haptics.
 
 signal theme_changed
+signal sound_setting_changed(muted: bool)
+signal fps_setting_changed(enabled: bool)
 
 const SETTINGS_PATH := "user://settings.cfg"
 const SETTINGS_SECTION := "theme"
+const AUDIO_SECTION := "audio"
+const PREFS_SECTION := "prefs"
+const SETTINGS_VERSION := 3
+
+const TABLE_SHADER_PATH := "res://hub/shaders/table_surface.gdshader"
+const VIGNETTE_SHADER_PATH := "res://hub/shaders/table_vignette.gdshader"
+const FONT_SEMIBOLD_PATH := "res://hub/fonts/PlusJakartaSans-SemiBold.ttf"
+const FONT_BOLD_PATH := "res://hub/fonts/PlusJakartaSans-Bold.ttf"
 
 const TABLE_THEMES: Array[Dictionary] = [
 	{
+		"id": "oled_obsidian",
+		"name": "OLED Obsidian",
+		"is_light": false,
+		"rail_color": Color(0.000, 0.000, 0.000, 1.0), # #000000 pure OLED rail
+		"trim_color": Color(0.247, 0.282, 0.443, 1.0), # subtle cool-indigo hairline
+		"bg_primary": Color(0.043, 0.051, 0.075, 1.0), # outer table edge
+		"bg_spotlight": Color(0.067, 0.075, 0.106, 1.0), # #11131B charcoal-velvet center
+		"bg_surface": Color(0.075, 0.086, 0.125, 1.0), # #131620 cards
+		"bg_elevated": Color(0.114, 0.129, 0.188, 1.0), # #1D2130 pills
+		"bg_pill": Color(0.114, 0.129, 0.188, 1.0),
+		"border": Color(0.424, 0.486, 1.000, 0.28),
+		"accent": Color(0.424, 0.486, 1.000, 1.0), # #6C7CFF
+		"text_on_accent": Color(1.000, 1.000, 1.000, 1.0), # #FFFFFF
+		"accent_soft": Color(0.706, 0.722, 1.000, 1.0), # #B4B8FF
+		"text_on_accent_soft": Color(0.067, 0.075, 0.133, 1.0),
+		"coral": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
+		"text_on_coral": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
+		"text_primary": Color(0.965, 0.969, 0.984, 1.0),
+		"text_muted": Color(0.557, 0.584, 0.678, 1.0), # #8E95AD
+		"shadow": Color(0.000, 0.000, 0.000, 0.56),
+	},
+	{
 		"id": "classic_felt",
 		"name": "Classic Felt",
-		"bg_primary": Color(0.055, 0.255, 0.176, 1.0),
-		"bg_surface": Color(0.082, 0.345, 0.243, 1.0),
-		"bg_elevated": Color(0.039, 0.184, 0.125, 1.0),
-		"border": Color(0.180, 0.561, 0.396, 1.0),
-		"accent": Color(0.204, 0.827, 0.600, 1.0),
-		"text_primary": Color(0.945, 0.973, 0.957, 1.0),
-		"text_muted": Color(0.725, 0.867, 0.796, 1.0),
+		"is_light": false,
+		"rail_color": Color(0.137, 0.082, 0.055, 1.0), # #23150E dark walnut-brown rail
+		"trim_color": Color(0.831, 0.686, 0.216, 1.0), # #D4AF37 warm brass-gold trim
+		"bg_primary": Color(0.039, 0.133, 0.098, 1.0), # casino emerald edge
+		"bg_spotlight": Color(0.075, 0.243, 0.176, 1.0), # warm spotlight emerald felt
+		"bg_surface": Color(0.071, 0.176, 0.137, 1.0), # #122D23
+		"bg_elevated": Color(0.106, 0.239, 0.192, 1.0), # #1B3D31
+		"bg_pill": Color(0.106, 0.239, 0.192, 1.0),
+		"border": Color(0.831, 0.686, 0.216, 0.32),
+		"accent": Color(0.204, 0.827, 0.600, 1.0), # #34D399
+		"text_on_accent": Color(0.024, 0.125, 0.086, 1.0), # #062016
+		"accent_soft": Color(0.831, 0.686, 0.216, 1.0),
+		"text_on_accent_soft": Color(0.090, 0.060, 0.020, 1.0),
+		"coral": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
+		"text_on_coral": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
+		"text_primary": Color(0.957, 0.984, 0.969, 1.0),
+		"text_muted": Color(0.608, 0.784, 0.706, 1.0),
+		"shadow": Color(0.000, 0.025, 0.015, 0.46),
 	},
 	{
-		"id": "midnight_slate",
-		"name": "Midnight Slate",
-		"bg_primary": Color(0.059, 0.090, 0.165, 1.0),
-		"bg_surface": Color(0.118, 0.161, 0.231, 1.0),
-		"bg_elevated": Color(0.086, 0.125, 0.196, 1.0),
-		"border": Color(0.220, 0.741, 0.973, 0.65),
-		"accent": Color(0.220, 0.741, 0.973, 1.0),
-		"text_primary": Color(0.973, 0.980, 0.988, 1.0),
-		"text_muted": Color(0.580, 0.639, 0.722, 1.0),
+		"id": "velvet_crimson",
+		"name": "Velvet Crimson",
+		"is_light": false,
+		"rail_color": Color(0.055, 0.016, 0.027, 1.0), # deep obsidian-wine rail
+		"trim_color": Color(0.851, 0.643, 0.255, 1.0), # #D9A441 warm gold trim
+		"bg_primary": Color(0.102, 0.031, 0.055, 1.0), # outer burgundy
+		"bg_spotlight": Color(0.180, 0.063, 0.102, 1.0), # rich #250D15 velvet burgundy spotlight
+		"bg_surface": Color(0.145, 0.051, 0.082, 1.0), # #250D15
+		"bg_elevated": Color(0.212, 0.086, 0.133, 1.0), # #361622
+		"bg_pill": Color(0.212, 0.086, 0.133, 1.0),
+		"border": Color(0.851, 0.643, 0.255, 0.30),
+		"accent": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
+		"text_on_accent": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
+		"accent_soft": Color(1.000, 0.580, 0.651, 1.0),
+		"text_on_accent_soft": Color(0.102, 0.024, 0.043, 1.0),
+		"coral": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
+		"text_on_coral": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
+		"text_primary": Color(0.992, 0.949, 0.957, 1.0),
+		"text_muted": Color(0.812, 0.627, 0.675, 1.0),
+		"shadow": Color(0.035, 0.004, 0.016, 0.52),
 	},
 	{
-		"id": "deep_crimson",
-		"name": "Deep Crimson",
-		"bg_primary": Color(0.212, 0.047, 0.090, 1.0),
-		"bg_surface": Color(0.310, 0.075, 0.133, 1.0),
-		"bg_elevated": Color(0.153, 0.031, 0.063, 1.0),
-		"border": Color(0.882, 0.114, 0.282, 0.75),
-		"accent": Color(0.984, 0.443, 0.522, 1.0),
-		"text_primary": Color(1.000, 0.945, 0.949, 1.0),
-		"text_muted": Color(0.910, 0.706, 0.737, 1.0),
+		"id": "midnight_orion",
+		"name": "Midnight Orion",
+		"is_light": false,
+		"rail_color": Color(0.020, 0.035, 0.078, 1.0), # deep navy rail
+		"trim_color": Color(0.376, 0.647, 0.980, 1.0), # #60A5FA electric sky-blue rim
+		"bg_primary": Color(0.039, 0.063, 0.133, 1.0), # outer midnight indigo
+		"bg_spotlight": Color(0.075, 0.118, 0.235, 1.0), # #0E172E spotlight
+		"bg_surface": Color(0.075, 0.110, 0.200, 1.0), # #131C33
+		"bg_elevated": Color(0.118, 0.169, 0.290, 1.0), # #1E2B4A
+		"bg_pill": Color(0.118, 0.169, 0.290, 1.0),
+		"border": Color(0.376, 0.647, 0.980, 0.30),
+		"accent": Color(0.376, 0.647, 0.980, 1.0), # #60A5FA
+		"text_on_accent": Color(0.031, 0.086, 0.161, 1.0), # #081629
+		"accent_soft": Color(0.576, 0.773, 0.992, 1.0),
+		"text_on_accent_soft": Color(0.031, 0.086, 0.161, 1.0),
+		"coral": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
+		"text_on_coral": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
+		"text_primary": Color(0.953, 0.969, 1.000, 1.0),
+		"text_muted": Color(0.608, 0.690, 0.847, 1.0),
+		"shadow": Color(0.008, 0.016, 0.055, 0.48),
 	},
 	{
-		"id": "warm_walnut",
-		"name": "Warm Walnut",
-		"bg_primary": Color(0.161, 0.106, 0.071, 1.0),
-		"bg_surface": Color(0.235, 0.157, 0.106, 1.0),
-		"bg_elevated": Color(0.118, 0.075, 0.047, 1.0),
-		"border": Color(0.851, 0.467, 0.024, 0.75),
-		"accent": Color(0.961, 0.620, 0.043, 1.0),
-		"text_primary": Color(0.996, 0.953, 0.780, 1.0),
-		"text_muted": Color(0.847, 0.737, 0.580, 1.0),
+		"id": "warm_light",
+		"name": "Warm Light",
+		"is_light": true,
+		"rail_color": Color(0.886, 0.898, 0.941, 1.0), # #E2E5F0 warm-stone outer rail
+		"trim_color": Color(0.765, 0.784, 0.863, 1.0), # crisp border trim
+		"bg_primary": Color(0.953, 0.957, 0.976, 1.0),
+		"bg_spotlight": Color(0.976, 0.980, 0.992, 1.0), # #F6F7FB studio-ivory center
+		"bg_surface": Color(1.000, 1.000, 1.000, 1.0), # #FFFFFF cards
+		"bg_elevated": Color(0.910, 0.918, 0.953, 1.0), # #E8EAF2 pills
+		"bg_pill": Color(0.910, 0.918, 0.953, 1.0),
+		"border": Color(0.263, 0.278, 0.780, 0.20),
+		"accent": Color(0.263, 0.278, 0.780, 1.0), # #4347C7 royal indigo
+		"text_on_accent": Color(1.000, 1.000, 1.000, 1.0), # #FFFFFF
+		"accent_soft": Color(0.388, 0.400, 0.945, 1.0),
+		"text_on_accent_soft": Color(1.000, 1.000, 1.000, 1.0),
+		"coral": Color(0.882, 0.114, 0.282, 1.0), # #E11D48
+		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0), # #FFFFFF
+		"text_primary": Color(0.094, 0.102, 0.271, 1.0), # #181A45 deep navy ink
+		"text_muted": Color(0.353, 0.376, 0.502, 1.0),
+		"shadow": Color(0.094, 0.102, 0.271, 0.12),
 	},
 ]
 
 const CARD_THEMES: Array[Dictionary] = [
 	{
-		"id": "classic_white",
-		"name": "Classic White",
-		"card_bg": Color(0.980, 0.980, 0.980, 1.0),
-		"card_border": Color(0.796, 0.835, 0.882, 1.0),
-		"card_text": Color(0.059, 0.090, 0.165, 1.0),
-		"suit_red": Color(0.863, 0.149, 0.149, 1.0),
-		"suit_black": Color(0.059, 0.090, 0.165, 1.0),
-		"card_back": Color(0.114, 0.306, 0.847, 1.0),
+		"id": "classic_ivory",
+		"name": "Classic Ivory",
+		"card_bg": Color(0.992, 0.984, 0.969, 1.0),
+		"card_border": Color(0.886, 0.867, 0.824, 1.0),
+		"card_text": Color(0.094, 0.102, 0.271, 1.0),
+		"suit_red": Color(0.851, 0.176, 0.275, 1.0),
+		"suit_black": Color(0.094, 0.102, 0.271, 1.0),
+		"card_back": Color(0.118, 0.227, 0.541, 1.0),
+		"card_back_accent": Color(0.984, 0.749, 0.141, 1.0),
+	},
+	{
+		"id": "obsidian_matte",
+		"name": "Obsidian",
+		"card_bg": Color(0.106, 0.122, 0.165, 1.0), # #1B1F2A
+		"card_border": Color(0.196, 0.220, 0.290, 1.0), # #32384A
+		"card_text": Color(0.945, 0.961, 0.976, 1.0), # #F1F5F9
+		"suit_red": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
+		"suit_black": Color(0.945, 0.961, 0.976, 1.0), # #F1F5F9
+		"card_back": Color(0.133, 0.153, 0.212, 1.0),
 		"card_back_accent": Color(0.576, 0.773, 0.992, 1.0),
 	},
 	{
-		"id": "dark_minimal",
-		"name": "Dark Minimal",
-		"card_bg": Color(0.094, 0.094, 0.106, 1.0),
-		"card_border": Color(0.322, 0.322, 0.357, 1.0),
-		"card_text": Color(0.957, 0.957, 0.961, 1.0),
-		"suit_red": Color(0.973, 0.443, 0.443, 1.0),
-		"suit_black": Color(0.894, 0.894, 0.906, 1.0),
-		"card_back": Color(0.153, 0.153, 0.165, 1.0),
-		"card_back_accent": Color(0.631, 0.631, 0.667, 1.0),
-	},
-	{
 		"id": "high_contrast_neo",
-		"name": "High-Contrast Neo",
-		"card_bg": Color(0.024, 0.035, 0.075, 1.0),
+		"name": "Neo Contrast",
+		"card_bg": Color(0.035, 0.043, 0.078, 1.0),
 		"card_border": Color(0.133, 0.827, 0.933, 1.0),
 		"card_text": Color(0.992, 0.878, 0.278, 1.0),
 		"suit_red": Color(1.000, 0.180, 0.388, 1.0),
 		"suit_black": Color(0.133, 0.827, 0.933, 1.0),
-		"card_back": Color(0.008, 0.024, 0.090, 1.0),
+		"card_back": Color(0.024, 0.031, 0.071, 1.0),
 		"card_back_accent": Color(0.133, 0.827, 0.933, 1.0),
 	},
 ]
 
-var current_table_theme_id: String = "classic_felt"
-var current_card_theme_id: String = "classic_white"
+const LEGACY_TABLE_MAP: Dictionary = {
+	"midnight_slate": "midnight_orion",
+	"deep_crimson": "velvet_crimson",
+	"warm_walnut": "oled_obsidian",
+}
+
+const LEGACY_CARD_MAP: Dictionary = {
+	"classic_white": "classic_ivory",
+	"dark_minimal": "obsidian_matte",
+}
+
+var current_table_theme_id: String = "oled_obsidian"
+var current_card_theme_id: String = "classic_ivory"
+var sound_muted: bool = false
+var fps_overlay_enabled: bool = false
+
+var _font_semibold: Font = null
+var _font_bold: Font = null
+var _table_shader: Shader = null
 
 
 func _ready() -> void:
+	_load_font_resources()
 	load_settings()
+
+
+func _load_font_resources() -> void:
+	if ResourceLoader.exists(FONT_SEMIBOLD_PATH):
+		var raw_sb := load(FONT_SEMIBOLD_PATH)
+		if raw_sb is Font:
+			var fv := FontVariation.new()
+			fv.base_font = raw_sb
+			fv.opentype_features = {"tnum": 1}
+			_font_semibold = fv
+	if ResourceLoader.exists(FONT_BOLD_PATH):
+		var raw_b := load(FONT_BOLD_PATH)
+		if raw_b is Font:
+			var fvb := FontVariation.new()
+			fvb.base_font = raw_b
+			fvb.opentype_features = {"tnum": 1}
+			_font_bold = fvb
+	if ResourceLoader.exists(TABLE_SHADER_PATH):
+		_table_shader = load(TABLE_SHADER_PATH)
+	elif ResourceLoader.exists(VIGNETTE_SHADER_PATH):
+		_table_shader = load(VIGNETTE_SHADER_PATH)
+
+
+func get_bold_font() -> Font:
+	return _font_bold if _font_bold != null else ThemeDB.fallback_font
+
+
+func get_semibold_font() -> Font:
+	return _font_semibold if _font_semibold != null else ThemeDB.fallback_font
 
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
-		var saved_table := str(cfg.get_value(SETTINGS_SECTION, "table_theme_id", current_table_theme_id))
+		var ver := int(cfg.get_value(SETTINGS_SECTION, "version", 1))
+		if ver >= 2:
+			var saved_table := str(cfg.get_value(SETTINGS_SECTION, "table_theme_id", current_table_theme_id))
+			saved_table = str(LEGACY_TABLE_MAP.get(saved_table, saved_table))
+			if _find_theme(TABLE_THEMES, saved_table) != null:
+				current_table_theme_id = saved_table
+		else:
+			current_table_theme_id = "oled_obsidian"
 		var saved_card := str(cfg.get_value(SETTINGS_SECTION, "card_theme_id", current_card_theme_id))
-		if _find_theme(TABLE_THEMES, saved_table) != null:
-			current_table_theme_id = saved_table
+		saved_card = str(LEGACY_CARD_MAP.get(saved_card, saved_card))
 		if _find_theme(CARD_THEMES, saved_card) != null:
 			current_card_theme_id = saved_card
+		sound_muted = bool(cfg.get_value(AUDIO_SECTION, "muted", false))
+		if ver >= SETTINGS_VERSION:
+			fps_overlay_enabled = bool(cfg.get_value(PREFS_SECTION, "fps_overlay", false))
+		else:
+			fps_overlay_enabled = false
+			save_settings()
 
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
+	cfg.set_value(SETTINGS_SECTION, "version", SETTINGS_VERSION)
 	cfg.set_value(SETTINGS_SECTION, "table_theme_id", current_table_theme_id)
 	cfg.set_value(SETTINGS_SECTION, "card_theme_id", current_card_theme_id)
+	cfg.set_value(AUDIO_SECTION, "muted", sound_muted)
+	cfg.set_value(PREFS_SECTION, "fps_overlay", fps_overlay_enabled)
 	cfg.save(SETTINGS_PATH)
 
 
+func contrast_ink(bg: Color) -> Color:
+	return Color(0.067, 0.075, 0.133, 1.0) if bg.get_luminance() > 0.36 else Color(1.0, 1.0, 1.0, 1.0)
+
+
 func set_table_theme(theme_id: String) -> void:
-	if _find_theme(TABLE_THEMES, theme_id) == null:
+	var resolved := str(LEGACY_TABLE_MAP.get(theme_id, theme_id))
+	if _find_theme(TABLE_THEMES, resolved) == null or current_table_theme_id == resolved:
 		return
-	if current_table_theme_id == theme_id:
-		return
-	current_table_theme_id = theme_id
+	current_table_theme_id = resolved
 	save_settings()
 	theme_changed.emit()
 
 
 func set_card_theme(theme_id: String) -> void:
-	if _find_theme(CARD_THEMES, theme_id) == null:
+	var resolved := str(LEGACY_CARD_MAP.get(theme_id, theme_id))
+	if _find_theme(CARD_THEMES, resolved) == null or current_card_theme_id == resolved:
 		return
-	if current_card_theme_id == theme_id:
-		return
-	current_card_theme_id = theme_id
+	current_card_theme_id = resolved
 	save_settings()
 	theme_changed.emit()
+
+
+func set_sound_muted(is_muted: bool) -> void:
+	if sound_muted == is_muted:
+		return
+	sound_muted = is_muted
+	save_settings()
+	sound_setting_changed.emit(sound_muted)
+
+
+func set_fps_overlay_enabled(enabled: bool) -> void:
+	if fps_overlay_enabled == enabled:
+		return
+	fps_overlay_enabled = enabled
+	save_settings()
+	fps_setting_changed.emit(fps_overlay_enabled)
 
 
 func get_table_theme() -> Dictionary:
@@ -162,23 +319,210 @@ func _find_theme(list: Array[Dictionary], theme_id: String):
 	return null
 
 
-func make_stylebox(bg: Color, border: Color, radius: int, border_w: int = 1) -> StyleBoxFlat:
+func vibrate_tap(duration_ms: int = 10) -> void:
+	if OS.has_feature("mobile") or OS.get_name() == "Android":
+		Input.vibrate_handheld(duration_ms)
+
+
+func apply_safe_margins(
+	margin_ctrl: MarginContainer,
+	base_left: int = 16,
+	base_top: int = 10,
+	base_right: int = 16,
+	base_bottom: int = 12
+) -> void:
+	if margin_ctrl == null:
+		return
+	var inset_l := 0
+	var inset_t := 0
+	var inset_r := 0
+	var inset_b := 0
+
+	var win := Vector2(DisplayServer.window_get_size())
+	var safe := DisplayServer.get_display_safe_area()
+	var vp := margin_ctrl.get_viewport_rect().size
+	if vp.x <= 1.0:
+		vp = Vector2(960.0, 440.0)
+	if win.x > 0.0 and win.y > 0.0 and safe.size.x > 0 and safe.size.y > 0:
+		var sx := vp.x / win.x
+		var sy := vp.y / win.y
+		inset_l = clampi(int(round(float(safe.position.x) * sx)), 0, 38)
+		inset_t = clampi(int(round(float(safe.position.y) * sy)), 0, 28)
+		inset_r = clampi(int(round(float(int(win.x) - (safe.position.x + safe.size.x)) * sx)), 0, 38)
+		inset_b = clampi(int(round(float(int(win.y) - (safe.position.y + safe.size.y)) * sy)), 0, 28)
+
+	margin_ctrl.add_theme_constant_override("margin_left", base_left + inset_l)
+	margin_ctrl.add_theme_constant_override("margin_top", base_top + inset_t)
+	margin_ctrl.add_theme_constant_override("margin_right", base_right + inset_r)
+	margin_ctrl.add_theme_constant_override("margin_bottom", base_bottom + inset_b)
+
+
+func apply_table_backdrop(
+	bg_rect: ColorRect,
+	animate: bool = true,
+	show_drop_ring: bool = false,
+	drop_ring_center: Vector2 = Vector2(0.5, 0.47),
+	rail_inset: float = 0.036
+) -> void:
+	if bg_rect == null:
+		return
+	var tt := get_table_theme()
+	bg_rect.color = tt["bg_primary"]
+	if _table_shader == null:
+		return
+
+	var mat: ShaderMaterial
+	if bg_rect.material is ShaderMaterial:
+		mat = bg_rect.material as ShaderMaterial
+	else:
+		mat = ShaderMaterial.new()
+		mat.shader = _table_shader
+		bg_rect.material = mat
+		animate = false
+
+	if not bg_rect.has_meta("_aspect_hooked"):
+		bg_rect.set_meta("_aspect_hooked", true)
+		bg_rect.resized.connect(func() -> void:
+			if bg_rect.size.y > 1.0 and bg_rect.material is ShaderMaterial:
+				(bg_rect.material as ShaderMaterial).set_shader_parameter("aspect_ratio", bg_rect.size.x / bg_rect.size.y)
+		)
+
+	var aspect := bg_rect.size.x / maxf(1.0, bg_rect.size.y) if bg_rect.size.y > 1.0 else (960.0 / 440.0)
+	mat.set_shader_parameter("aspect_ratio", aspect)
+	mat.set_shader_parameter("rail_inset", rail_inset)
+	mat.set_shader_parameter("grain_amount", 0.008 if bool(tt.get("is_light", false)) else 0.014)
+	mat.set_shader_parameter("show_drop_ring", 1.0 if show_drop_ring else 0.0)
+	mat.set_shader_parameter("drop_ring_center", drop_ring_center)
+
+	var t_rail: Color = tt["rail_color"]
+	var t_trim: Color = tt["trim_color"]
+	var t_edge: Color = tt["bg_primary"]
+	var t_center: Color = tt["bg_spotlight"]
+
+	var c_rail: Variant = mat.get_shader_parameter("rail_color")
+	var c_trim: Variant = mat.get_shader_parameter("trim_color")
+	var c_edge: Variant = mat.get_shader_parameter("felt_edge")
+	var c_center: Variant = mat.get_shader_parameter("felt_center")
+
+	if animate and bg_rect.is_inside_tree() and c_rail is Color and c_trim is Color and c_edge is Color and c_center is Color:
+		var tw := bg_rect.create_tween()
+		tw.set_parallel(true)
+		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("rail_color", c), c_rail, t_rail, 0.28)
+		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("trim_color", c), c_trim, t_trim, 0.28)
+		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("felt_edge", c), c_edge, t_edge, 0.28)
+		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("felt_center", c), c_center, t_center, 0.28)
+	else:
+		mat.set_shader_parameter("rail_color", t_rail)
+		mat.set_shader_parameter("trim_color", t_trim)
+		mat.set_shader_parameter("felt_edge", t_edge)
+		mat.set_shader_parameter("felt_center", t_center)
+
+
+func apply_mini_table_preview(rect: ColorRect, tt: Dictionary) -> void:
+	if rect == null or _table_shader == null:
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = _table_shader
+	mat.set_shader_parameter("rail_color", tt["rail_color"])
+	mat.set_shader_parameter("trim_color", tt["trim_color"])
+	mat.set_shader_parameter("felt_edge", tt["bg_primary"])
+	mat.set_shader_parameter("felt_center", tt["bg_spotlight"])
+	mat.set_shader_parameter("aspect_ratio", 1.7)
+	mat.set_shader_parameter("rail_inset", 0.08)
+	mat.set_shader_parameter("grain_amount", 0.0)
+	mat.set_shader_parameter("show_drop_ring", 1.0)
+	mat.set_shader_parameter("drop_ring_center", Vector2(0.5, 0.5))
+	mat.set_shader_parameter("drop_ring_radius", 0.20)
+	rect.material = mat
+
+
+func make_stylebox(
+	bg: Color,
+	border: Color = Color.TRANSPARENT,
+	radius: int = 22,
+	border_w: int = 0,
+	shadow_sz: int = 10,
+	shadow_off: Vector2 = Vector2(0.0, 3.0)
+) -> StyleBoxFlat:
+	var tt := get_table_theme()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
 	sb.set_corner_radius_all(radius)
+	if shadow_sz > 0:
+		sb.shadow_size = shadow_sz
+		sb.shadow_offset = shadow_off
+		sb.shadow_color = tt["shadow"]
 	return sb
 
 
-func style_button(btn: Control, bg: Color, border: Color, text_col: Color, radius: int, border_w: int = 1) -> void:
-	btn.add_theme_stylebox_override("normal", make_stylebox(bg, border, radius, border_w))
-	btn.add_theme_stylebox_override("hover", make_stylebox(bg.lightened(0.08), border.lightened(0.1), radius, border_w))
-	btn.add_theme_stylebox_override("pressed", make_stylebox(bg.darkened(0.10), border, radius, border_w))
-	btn.add_theme_stylebox_override("focus", make_stylebox(bg, border, radius, maxi(2, border_w)))
-	btn.add_theme_stylebox_override("disabled", make_stylebox(bg.darkened(0.30), border * Color(1, 1, 1, 0.35), radius, 1))
+func style_button(
+	btn: Control,
+	bg: Color,
+	border: Color = Color.TRANSPARENT,
+	text_col: Color = Color.WHITE,
+	radius: int = 999,
+	border_w: int = 0,
+	shadow_sz: int = 8
+) -> void:
+	var tt := get_table_theme()
+	var is_light := bool(tt.get("is_light", false))
+	var hover_bg := bg.darkened(0.05) if is_light and bg.get_luminance() > 0.7 else bg.lightened(0.08)
+	var press_bg := bg.darkened(0.12)
+	var dis_bg := bg.lerp(tt["bg_primary"], 0.45)
+	dis_bg.a = bg.a * 0.65
+
+	var normal_sb := make_stylebox(bg, border, radius, border_w, shadow_sz)
+	var hover_sb := make_stylebox(hover_bg, border, radius, border_w, shadow_sz + 2)
+	var press_sb := make_stylebox(press_bg, border, radius, border_w, maxi(0, shadow_sz - 4), Vector2(0.0, 1.0))
+	var dis_sb := make_stylebox(dis_bg, Color.TRANSPARENT, radius, 0, 0)
+	if btn.custom_minimum_size.y > 0.0 and btn.custom_minimum_size.y <= 38.0:
+		for sb in [normal_sb, hover_sb, press_sb, dis_sb]:
+			sb.content_margin_left = 10.0
+			sb.content_margin_right = 10.0
+			sb.content_margin_top = 2.0
+			sb.content_margin_bottom = 2.0
+	btn.add_theme_stylebox_override("normal", normal_sb)
+	btn.add_theme_stylebox_override("hover", hover_sb)
+	btn.add_theme_stylebox_override("pressed", press_sb)
+	btn.add_theme_stylebox_override("focus", normal_sb)
+	btn.add_theme_stylebox_override("disabled", dis_sb)
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_hover_color", text_col)
 	btn.add_theme_color_override("font_pressed_color", text_col)
 	btn.add_theme_color_override("font_focus_color", text_col)
-	btn.add_theme_color_override("font_disabled_color", text_col * Color(1, 1, 1, 0.42))
+	var dis_ink := contrast_ink(dis_bg)
+	btn.add_theme_color_override("font_disabled_color", Color(dis_ink.r, dis_ink.g, dis_ink.b, 0.52))
+
+
+func attach_press_feel(btn: Control, haptic_ms: int = 8) -> void:
+	if btn == null or btn.has_meta("_press_feel_bound"):
+		return
+	btn.set_meta("_press_feel_bound", true)
+	btn.resized.connect(func() -> void:
+		btn.pivot_offset = btn.size * 0.5
+	)
+	btn.pivot_offset = btn.size * 0.5
+	if btn is BaseButton:
+		var base := btn as BaseButton
+		base.button_down.connect(func() -> void:
+			if base.disabled:
+				return
+			btn.pivot_offset = btn.size * 0.5
+			vibrate_tap(haptic_ms)
+			var tw := btn.create_tween()
+			tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(btn, "scale", Vector2(0.96, 0.96), 0.06)
+		)
+		base.button_up.connect(func() -> void:
+			var tw := btn.create_tween()
+			tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(btn, "scale", Vector2.ONE, 0.14)
+		)
+		base.mouse_exited.connect(func() -> void:
+			if btn.scale != Vector2.ONE:
+				var tw := btn.create_tween()
+				tw.tween_property(btn, "scale", Vector2.ONE, 0.10)
+		)

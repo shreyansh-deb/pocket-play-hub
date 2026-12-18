@@ -27,7 +27,7 @@ func _register_default_cartridges() -> void:
 		"min_players": 2,
 		"max_players": 4,
 		"entry_scene": "res://games/bluff/scenes/BluffTable.tscn",
-		"badge": "CARD • PLAYABLE OFFLINE",
+		"badge": "2–4 Players • Card",
 		"is_playable_phase": true,
 	})
 

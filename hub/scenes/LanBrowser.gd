@@ -5,6 +5,7 @@ extends Control
 const LanDiscoveryScript := preload("res://hub/network/LanDiscovery.gd")
 
 @onready var _bg_rect: ColorRect = $Background
+@onready var _safe_margin: MarginContainer = $SafeMargin
 @onready var _top_bar_panel: PanelContainer = $SafeMargin/RootVBox/TopBarPanel
 @onready var _back_btn: Button = $SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox/BackButton
 @onready var _title_label: Label = $SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox/TitleLabel
@@ -39,9 +40,21 @@ func _ready() -> void:
 	_local_ip_label.text = "Your IP: %s:7777" % LanDiscoveryScript.get_primary_local_ipv4()
 
 	_connect_signals()
+	_attach_button_feel()
+	_refresh_safe_area()
+	get_tree().root.size_changed.connect(_refresh_safe_area)
 	_start_discovery()
 	_rebuild_rooms_list([])
 	_apply_theme()
+
+
+func _refresh_safe_area() -> void:
+	ThemeManager.apply_safe_margins(_safe_margin, 16, 10, 16, 12)
+
+
+func _attach_button_feel() -> void:
+	for btn in [_back_btn, _host_btn, _join_ip_btn]:
+		ThemeManager.attach_press_feel(btn)
 
 
 func _exit_tree() -> void:
@@ -189,8 +202,10 @@ func _rebuild_rooms_list(rooms: Array[Dictionary]) -> void:
 			port,
 		]
 		btn.add_theme_font_size_override("font_size", 15)
-		ThemeManager.style_button(btn, tt["bg_surface"], tt["accent"], tt["text_primary"], 10, 1)
+		ThemeManager.style_button(btn, tt["bg_elevated"], Color.TRANSPARENT, tt["text_primary"], 18, 0, 8)
+		ThemeManager.attach_press_feel(btn, 8)
 		btn.pressed.connect(func() -> void:
+			ThemeManager.vibrate_tap(8)
 			_attempt_join(ip, port)
 		)
 		_rooms_list.add_child(btn)
@@ -198,12 +213,12 @@ func _rebuild_rooms_list(rooms: Array[Dictionary]) -> void:
 
 func _apply_theme() -> void:
 	var tt := ThemeManager.get_table_theme()
-	_bg_rect.color = tt["bg_primary"]
+	ThemeManager.apply_table_backdrop(_bg_rect, false)
 
-	_top_bar_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt["border"], 14, 1))
-	_host_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt["border"], 16, 1))
-	_join_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], tt["border"], 16, 1))
-	_status_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt["accent"], 10, 1))
+	_top_bar_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 22, 0, 12))
+	_host_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 26, 0, 14))
+	_join_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 26, 0, 14))
+	_status_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_pill"], Color.TRANSPARENT, 999, 0, 4))
 
 	for lbl in [_title_label, _host_title, _join_title, _status_label]:
 		lbl.add_theme_color_override("font_color", tt["text_primary"])
@@ -211,12 +226,12 @@ func _apply_theme() -> void:
 		lbl.add_theme_color_override("font_color", tt["text_muted"])
 	_local_ip_label.add_theme_color_override("font_color", tt["accent"])
 
-	ThemeManager.style_button(_back_btn, tt["bg_surface"], tt["border"], tt["text_primary"], 10)
-	ThemeManager.style_button(_host_btn, tt["accent"], tt["accent"], tt["bg_elevated"], 12, 2)
-	ThemeManager.style_button(_join_ip_btn, tt["bg_elevated"], tt["accent"], tt["text_primary"], 10, 1)
+	ThemeManager.style_button(_back_btn, tt["bg_pill"], Color.TRANSPARENT, tt["text_primary"], 999, 0, 6)
+	ThemeManager.style_button(_host_btn, tt["accent"], Color.TRANSPARENT, tt.get("text_on_accent", ThemeManager.contrast_ink(tt["accent"])), 999, 0, 14)
+	ThemeManager.style_button(_join_ip_btn, tt["bg_elevated"], Color.TRANSPARENT, tt["text_primary"], 999, 0, 8)
 
 	for le in [_nick_input, _room_name_input, _direct_ip_input]:
-		le.add_theme_stylebox_override("normal", ThemeManager.make_stylebox(tt["bg_primary"], tt["border"], 10, 1))
-		le.add_theme_stylebox_override("focus", ThemeManager.make_stylebox(tt["bg_primary"], tt["accent"], 10, 2))
+		le.add_theme_stylebox_override("normal", ThemeManager.make_stylebox(tt["bg_pill"], Color.TRANSPARENT, 14, 0, 0))
+		le.add_theme_stylebox_override("focus", ThemeManager.make_stylebox(tt["bg_elevated"], tt["accent"], 14, 2, 6))
 		le.add_theme_color_override("font_color", tt["text_primary"])
 		le.add_theme_color_override("font_placeholder_color", tt["text_muted"])

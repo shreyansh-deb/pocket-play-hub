@@ -109,7 +109,7 @@ func configure_offline_bots(bot_count: int = 3) -> Dictionary:
 	in_match = false
 	room_code = ""
 	_add_player(1, "You", false, true)
-	var clamped_bots := clampi(bot_count, 1, 7)
+	var clamped_bots := clampi(bot_count, 0, 7)
 	for i in range(clamped_bots):
 		var bot_id := i + 2
 		_add_player(bot_id, "Bot %d" % (i + 1), true, true)
@@ -199,6 +199,13 @@ func prepare_online_room(code: String = "") -> Dictionary:
 	return {"ok": true, "mode": session_mode, "room_code": room_code, "message": last_status_message}
 
 
+func apply_hub_preferences(patch: Dictionary) -> void:
+	for k in patch.keys():
+		room_config[k] = patch[k]
+	room_config["deck_count"] = clampi(int(room_config.get("deck_count", 1)), 1, 4)
+	room_config["target_players"] = clampi(int(room_config.get("target_players", 4)), 2, 4)
+
+
 func update_room_config(patch: Dictionary) -> void:
 	if not is_host or session_mode != SessionMode.LAN:
 		return
@@ -252,14 +259,34 @@ func request_start_match() -> Dictionary:
 
 func request_match_start(game_id: String, match_config: Dictionary) -> Dictionary:
 	pending_match_config = match_config.duplicate(true)
+	var reg := get_node_or_null("/root/GameRegistry")
+	var game_meta: Dictionary = reg.call("get_game", game_id) if reg != null else {}
+	var entry_scene := str(game_meta.get("entry_scene", ""))
+	var is_mode_supported := (session_mode == SessionMode.OFFLINE_BOTS or session_mode == SessionMode.LAN)
+	var is_playable := bool(game_meta.get("is_playable_phase", game_id == "bluff")) and not entry_scene.is_empty()
+	var can_start := is_playable and is_mode_supported
+
+	var err_msg := ""
+	if game_meta.is_empty() or entry_scene.is_empty():
+		err_msg = "Game '%s' is not available." % game_id
+	elif not is_mode_supported:
+		err_msg = "Select Play Solo or LAN Room to start."
+	elif not bool(game_meta.get("is_playable_phase", false)):
+		err_msg = "%s is coming soon." % str(game_meta.get("title", game_id))
+
 	var info := {
+		"ok": can_start,
+		"entry_scene": entry_scene,
+		"error": err_msg,
 		"game_id": game_id,
 		"session_mode": session_mode,
 		"players": players.duplicate(true),
 		"match_config": pending_match_config.duplicate(true),
-		"phase_ready": game_id == "bluff" and (session_mode == SessionMode.OFFLINE_BOTS or session_mode == SessionMode.LAN),
+		"phase_ready": can_start,
 	}
-	match_started.emit(info)
+	if can_start:
+		in_match = true
+		match_started.emit(info)
 	return info
 
 

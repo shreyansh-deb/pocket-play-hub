@@ -17,10 +17,16 @@ enum MatchPhase {
 	FINISHED,
 }
 
-const BOT_TURN_MIN_SEC := 0.60
-const BOT_TURN_MAX_SEC := 1.00
+const ROUTINE_PACE_MIN_SEC := 0.55
+const ROUTINE_PACE_MAX_SEC := 0.85
+const DELIBERATE_PACE_MIN_SEC := 0.90
+const DELIBERATE_PACE_MAX_SEC := 1.35
+const PACE_JITTER_SEC := 0.20
+const BOT_REACTION_MIN_SEC := 1.20
+const BOT_REACTION_MAX_SEC := 1.35
 const BLUFF_REVEAL_SEC := 1.80
 const PENDING_WIN_HUMAN_WINDOW_SEC := 4.50
+const BOT_DISPLAY_NAMES := ["Nova", "Raze", "Koi"]
 
 var engine: BluffEngine = BluffEngine.new()
 var config: BluffConfig
@@ -32,6 +38,7 @@ var network_manager: Node = null
 
 var player_profiles: Dictionary = {}
 var player_statuses: Dictionary = {}
+var bot_memories: Dictionary = {}
 var last_bluff_result: Dictionary = {}
 var last_event_text: String = ""
 
@@ -44,6 +51,7 @@ var _pending_win_timer: Timer
 
 var _stats: Dictionary = {}
 var _last_play_secret_bluff: bool = false
+var _just_had_play: bool = false
 var _cached_public_state: Dictionary = {}
 var _cached_private_hand: Array[Dictionary] = []
 var _client_pending_timer_sec: float = 0.0
@@ -120,7 +128,7 @@ func start_offline_match(p_config: BluffConfig, total_players: int = 4, rng_seed
 		player_ids.append(bot_id)
 		player_profiles[bot_id] = {
 			"id": bot_id,
-			"name": "Bot %d" % i,
+			"name": BOT_DISPLAY_NAMES[(i - 1) % BOT_DISPLAY_NAMES.size()],
 			"is_bot": true,
 			"personality": p_idx,
 			"personality_label": BluffBotAI.personality_label(p_idx),
@@ -134,8 +142,11 @@ func start_offline_match(p_config: BluffConfig, total_players: int = 4, rng_seed
 		return setup_res
 
 	_reset_match_stats()
+	_init_bot_memories()
 	_phase = MatchPhase.AWAITING_TURN
-	last_event_text = "Match started (%d players, %d decks) — Your lead!" % [count, config.sanitized_deck_count()]
+	var decks_n := config.sanitized_deck_count()
+	var deck_phrase := "1 deck" if decks_n == 1 else "%d decks" % decks_n
+	last_event_text = "Match started (%d players, %s) — Your lead!" % [count, deck_phrase]
 
 	state_changed.emit()
 	_schedule_if_needed()
@@ -163,7 +174,13 @@ func start_lan_match(serialized_config: Dictionary) -> Dictionary:
 		BluffConfig.RulePreset.SEQUENTIAL_A_TO_K:
 			config = BluffConfig.create_sequential_a_to_k(decks)
 		BluffConfig.RulePreset.CUSTOM:
-			config = BluffConfig.create_custom(decks)
+			config = BluffConfig.create_custom(
+				decks,
+				int(serialized_config.get("custom_caller_mode", BluffConfig.BluffCallerMode.ANYONE)),
+				bool(serialized_config.get("custom_allow_pass", true)),
+				int(serialized_config.get("custom_max_cards", 4)),
+				bool(serialized_config.get("custom_sequential", false))
+			)
 		_:
 			config = BluffConfig.create_indian_free_rank(decks)
 
@@ -206,7 +223,7 @@ func start_lan_match(serialized_config: Dictionary) -> Dictionary:
 			ordered_ids.append(bot_id)
 			player_profiles[bot_id] = {
 				"id": bot_id,
-				"name": "Bot %d" % bot_num,
+				"name": BOT_DISPLAY_NAMES[(bot_num - 1) % BOT_DISPLAY_NAMES.size()],
 				"is_bot": true,
 				"personality": p_idx,
 				"personality_label": BluffBotAI.personality_label(p_idx),
@@ -226,9 +243,12 @@ func start_lan_match(serialized_config: Dictionary) -> Dictionary:
 			return setup_res
 
 		_phase = MatchPhase.AWAITING_TURN
-		last_event_text = "LAN Match started (%d players, %d decks) — %s leads!" % [
+		_init_bot_memories()
+		var decks_n := config.sanitized_deck_count()
+		var deck_phrase := "1 deck" if decks_n == 1 else "%d decks" % decks_n
+		last_event_text = "LAN Match started (%d players, %s) — %s leads!" % [
 			ordered_ids.size(),
-			config.sanitized_deck_count(),
+			deck_phrase,
 			get_player_name(engine.get_current_player_id()),
 		]
 		_broadcast_all_hands()
@@ -357,6 +377,7 @@ func client_receive_public_state(pub_state: Dictionary, event_info: Dictionary) 
 		last_bluff_result = (event_info.get("bluff_result", {}) as Dictionary).duplicate(true)
 		_phase = MatchPhase.BLUFF_REVEAL
 		_client_pending_timer_sec = 0.0
+		last_event_text = str(format_bluff_outcome(last_bluff_result)["event_text"])
 		bluff_resolved.emit(last_bluff_result)
 	elif ev_type == "reveal_end":
 		last_bluff_result.clear()
@@ -406,9 +427,13 @@ func _execute_play(player_id: int, instance_ids: Array[int], declared_rank: int)
 		_schedule_if_needed()
 		return res
 
+	if bot_memories.has(player_id):
+		(bot_memories[player_id] as BotMemory).record_self_play(engine.last_play.get("cards", []))
+
 	if _last_play_secret_bluff:
 		_stats["successful_bluffs"] = int(_stats["successful_bluffs"]) + 1
 	_last_play_secret_bluff = _did_last_play_bluff()
+	_just_had_play = true
 
 	_stats["turns_played"] = engine.turn_number
 	var rank_str := CardData.rank_name(declared_rank)
@@ -443,6 +468,7 @@ func _execute_pass(player_id: int) -> Dictionary:
 		_schedule_if_needed()
 		return res
 
+	_just_had_play = false
 	_stats["turns_played"] = engine.turn_number
 	player_statuses[player_id] = "Passed"
 	last_event_text = "%s passed" % get_player_name(player_id)
@@ -450,6 +476,8 @@ func _execute_pass(player_id: int) -> Dictionary:
 
 	var was_cleared := bool(res.get("pile_cleared", false))
 	if was_cleared:
+		for mem_var in bot_memories.values():
+			(mem_var as BotMemory).on_pile_cleared()
 		if _last_play_secret_bluff:
 			_stats["successful_bluffs"] = int(_stats["successful_bluffs"]) + 1
 		_last_play_secret_bluff = false
@@ -489,6 +517,7 @@ func _execute_call_bluff(caller_id: int) -> Dictionary:
 		_schedule_if_needed()
 		return res
 
+	_just_had_play = false
 	_stats["turns_played"] = engine.turn_number
 	var was_bluff := bool(res.get("was_bluff", false))
 	var accused_id := int(res.get("accused_id", -1))
@@ -501,24 +530,17 @@ func _execute_call_bluff(caller_id: int) -> Dictionary:
 		_stats["false_bluff_calls"] = int(_stats["false_bluff_calls"]) + 1
 	_last_play_secret_bluff = false
 
+	for mem_var in bot_memories.values():
+		(mem_var as BotMemory).on_bluff_resolved(caller_id, accused_id, was_bluff)
+
 	for pid in player_statuses.keys():
 		player_statuses[pid] = "Waiting"
 	player_statuses[caller_id] = "BLUFF!"
 	if was_bluff:
 		player_statuses[accused_id] = "Caught! +%d" % picked
-		last_event_text = "%s caught %s lying! %s takes %d cards." % [
-			get_player_name(caller_id),
-			get_player_name(accused_id),
-			get_player_name(loser_id),
-			picked,
-		]
 	else:
 		player_statuses[caller_id] = "False! +%d" % picked
-		last_event_text = "%s told the truth! %s takes %d cards." % [
-			get_player_name(accused_id),
-			get_player_name(loser_id),
-			picked,
-		]
+	last_event_text = str(format_bluff_outcome(res)["event_text"])
 
 	last_bluff_result = res.duplicate(true)
 	_phase = MatchPhase.BLUFF_REVEAL
@@ -643,14 +665,30 @@ func _schedule_if_needed() -> void:
 	var current_pid := engine.get_current_player_id()
 	var profile: Dictionary = player_profiles.get(current_pid, {})
 	if bool(profile.get("is_bot", false)):
-		_turn_timer.start(_rng.randf_range(BOT_TURN_MIN_SEC, BOT_TURN_MAX_SEC))
+		var pace := _peek_action_pace(current_pid)
+		var delay := _rng.randf_range(ROUTINE_PACE_MIN_SEC, ROUTINE_PACE_MAX_SEC) if pace == "routine" else _rng.randf_range(DELIBERATE_PACE_MIN_SEC, DELIBERATE_PACE_MAX_SEC)
+		delay = maxf(0.35, delay + _rng.randf_range(-PACE_JITTER_SEC, PACE_JITTER_SEC))
+		if _just_had_play:
+			delay = maxf(delay, _rng.randf_range(BOT_REACTION_MIN_SEC, BOT_REACTION_MAX_SEC))
+		_turn_timer.start(delay)
 	elif engine.pending_winner_id != -1:
 		_pending_win_timer.start(PENDING_WIN_HUMAN_WINDOW_SEC)
+
+
+func _peek_action_pace(bot_pid: int) -> String:
+	if engine.last_play.is_empty():
+		return "deliberate"
+	var hand := engine.get_player_hand(bot_pid)
+	var personality := int(player_profiles.get(bot_pid, {}).get("personality", BluffBotAI.Personality.CAUTIOUS))
+	var mem: BotMemory = bot_memories.get(bot_pid, null)
+	var dec := BluffBotAI.choose_turn_action(bot_pid, hand, engine.get_public_state(), config, personality, _rng, mem)
+	return str(dec.get("pace", "routine"))
 
 
 func _on_turn_timer_timeout() -> void:
 	if not is_host_authority or _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
 		return
+	_just_had_play = false
 
 	var pub := engine.get_public_state()
 	var current_pid := engine.get_current_player_id()
@@ -668,7 +706,8 @@ func _on_turn_timer_timeout() -> void:
 		for bot_pid in challenger_candidates:
 			var bot_hand := engine.get_player_hand(bot_pid)
 			var personality := int(player_profiles[bot_pid]["personality"])
-			if BluffBotAI.choose_bluff_call(bot_pid, bot_hand, pub, config, personality, _rng):
+			var bot_mem: BotMemory = bot_memories.get(bot_pid, null)
+			if BluffBotAI.choose_bluff_call(bot_pid, bot_hand, pub, config, personality, _rng, bot_mem):
 				_execute_call_bluff(bot_pid)
 				return
 
@@ -677,7 +716,8 @@ func _on_turn_timer_timeout() -> void:
 
 	var hand := engine.get_player_hand(current_pid)
 	var personality := int(player_profiles[current_pid]["personality"])
-	var decision := BluffBotAI.choose_turn_action(current_pid, hand, pub, config, personality, _rng)
+	var turn_mem: BotMemory = bot_memories.get(current_pid, null)
+	var decision := BluffBotAI.choose_turn_action(current_pid, hand, pub, config, personality, _rng, turn_mem)
 	if str(decision.get("action", "pass")) == "play":
 		var raw_ids: Array = decision.get("instance_ids", [])
 		var ids: Array[int] = []
@@ -726,17 +766,38 @@ func _on_peer_disconnected_in_match(peer_id: int, removed_info: Dictionary) -> v
 		"personality_label": "Bot (Takeover)",
 	}
 	player_statuses[peer_id] = "Bot Takeover"
+	var nova_acc := float(BluffBotAI.get_profile(BluffBotAI.Personality.CAUTIOUS)["memory_accuracy"])
+	var takeover_mem := BotMemory.new(peer_id, nova_acc)
+	takeover_mem.reset_from_public_state(peer_id, nova_acc, engine.get_public_state())
+	bot_memories[peer_id] = takeover_mem
 	last_event_text = "%s disconnected — Bot took over" % orig_name
 	_broadcast_public_state({"type": "bot_takeover", "peer_id": peer_id})
 	state_changed.emit()
 	_schedule_if_needed()
 
 
+func _init_bot_memories() -> void:
+	bot_memories.clear()
+	var pub := engine.get_public_state()
+	for pid_var in player_profiles.keys():
+		var pid := int(pid_var)
+		var info: Dictionary = player_profiles[pid_var]
+		if bool(info.get("is_bot", false)):
+			var p := int(info.get("personality", BluffBotAI.Personality.CAUTIOUS))
+			var acc := float(BluffBotAI.get_profile(p)["memory_accuracy"])
+			var mem := BotMemory.new(pid, acc)
+			mem.reset_from_public_state(pid, acc, pub)
+			bot_memories[pid] = mem
+
+
 func _finish_match() -> void:
 	_stop_all_timers()
 	_phase = MatchPhase.FINISHED
 	var stats := get_match_stats()
-	last_event_text = "%s wins the match!" % get_player_name(engine.winner_id)
+	if engine.winner_id == local_player_id:
+		last_event_text = "You win the match!"
+	else:
+		last_event_text = "%s wins the match!" % get_player_name(engine.winner_id)
 	if is_lan_mode and is_host_authority:
 		_broadcast_public_state({"type": "match_won"})
 	state_changed.emit()
@@ -782,6 +843,40 @@ func _reset_match_stats() -> void:
 		"turns_played": 0,
 	}
 	_last_play_secret_bluff = false
+	_just_had_play = false
+
+
+func format_bluff_outcome(res: Dictionary) -> Dictionary:
+	var was_bluff := bool(res.get("was_bluff", false))
+	var caller_id := int(res.get("caller_id", -1))
+	var accused_id := int(res.get("accused_id", -1))
+	var loser_id := int(res.get("loser_id", -1))
+	var picked := int(res.get("pile_picked_up_count", 0))
+	var card_word := "card" if picked == 1 else "cards"
+
+	var take_phrase := ""
+	if loser_id == local_player_id:
+		take_phrase = "You take %d %s" % [picked, card_word]
+	else:
+		take_phrase = "%s takes %d %s" % [get_player_name(loser_id), picked, card_word]
+
+	var event_text := ""
+	var reveal_banner := ""
+	if was_bluff:
+		var caller_subj := "You" if caller_id == local_player_id else get_player_name(caller_id)
+		var accused_obj := "you" if accused_id == local_player_id else get_player_name(accused_id)
+		event_text = "%s caught %s lying! %s." % [caller_subj, accused_obj, take_phrase]
+		reveal_banner = "CAUGHT LYING! %s" % take_phrase
+	else:
+		var accused_subj := "You" if accused_id == local_player_id else get_player_name(accused_id)
+		event_text = "%s told the truth! %s." % [accused_subj, take_phrase]
+		reveal_banner = "TRUTH! CALLER TAKES PILE (%s)" % take_phrase
+
+	return {
+		"event_text": event_text,
+		"reveal_banner": reveal_banner,
+		"take_phrase": take_phrase,
+	}
 
 
 func _did_last_play_bluff() -> bool:

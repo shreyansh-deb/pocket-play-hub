@@ -18,8 +18,8 @@ NetworkManager="*res://hub/autoload/NetworkManager.gd"
 
 [display]
 
-window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_width=960
+window/size/viewport_height=440
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
@@ -27,6 +27,10 @@ window/handheld/orientation=4
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true
+
+[gui]
+
+theme/custom="res://hub/theme/hub_theme.tres"
 
 [rendering]
 

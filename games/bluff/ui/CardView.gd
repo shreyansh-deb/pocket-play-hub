@@ -1,160 +1,249 @@
 class_name CardView
-extends PanelContainer
-## Crisp procedural StyleBox/Vector playing card widget driven by ThemeManager Card Themes.
+extends Control
+## Procedural playing card widget with spring selection raise, fan tilt, flip reveal, and LIE highlight.
 
 signal card_pressed(instance_id: int)
 
-const SUIT_GLYPHS: Dictionary = {
-	0: "♠",
-	1: "♥",
-	2: "♦",
-	3: "♣",
-}
+const SuitIconScene := preload("res://hub/ui/SuitIcon.gd")
 
+const DEFAULT_CARD_SIZE := Vector2(68.0, 96.0)
+const COMPACT_CARD_SIZE := Vector2(66.0, 92.0)
 const RAISE_OFFSET_PX := 16.0
-const TAP_DRAG_THRESHOLD_PX := 16.0
+const SELECTED_Y_PAD := 3.0
+const CORAL_LIE := Color(1.0, 0.361, 0.467, 1.0) # #FF5C77
+const INK_ON_CORAL := Color(0.102, 0.024, 0.043, 1.0) # #1A060B
 
 var instance_id: int = -1
 var rank: int = 1
 var suit: int = 0
-var face_up: bool = true
 var selected: bool = false
+var face_down: bool = false
 var interactive: bool = true
-var card_size: Vector2 = Vector2(82, 118)
+var is_lying: bool = false
+var card_size: Vector2 = DEFAULT_CARD_SIZE
+var corner_radius: int = 14
+var _fan_angle_deg: float = 0.0
 
-var _body: PanelContainer
-var _face_root: Control
-var _back_root: Control
-var _tl_rank: Label
-var _tl_suit: Label
-var _center_suit: Label
-var _br_suit: Label
-var _br_rank: Label
-var _back_inner: PanelContainer
-var _back_crest: Label
-var _tween: Tween
+var _body: PanelContainer = null
+var _face_root: Control = null
+var _back_root: Control = null
+var _back_inner: PanelContainer = null
+var _tl_rank: Label = null
+var _tl_suit: SuitIconScene = null
+var _center_suit: SuitIconScene = null
+var _br_suit: SuitIconScene = null
+var _br_rank: Label = null
+var _back_crest: Label = null
+var _lie_badge: PanelContainer = null
+var _lie_badge_lbl: Label = null
+
+var _press_active: bool = false
 var _press_pos: Vector2 = Vector2.ZERO
-var _is_pressing: bool = false
-var _built: bool = false
+var _tween: Tween = null
 
 
 func _ready() -> void:
-	_ensure_built()
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	_build_ui()
 	_apply_layout_geometry()
-	refresh_visuals()
+	_refresh_visuals()
 
 
-func setup(
-	p_instance_id: int,
-	p_rank: int,
-	p_suit: int,
-	p_face_up: bool = true,
-	p_interactive: bool = true,
-	p_card_size: Vector2 = Vector2(82, 118)
-) -> void:
+func setup_from_dict(card_dict: Dictionary, is_interactive: bool = true, is_face_down: bool = false) -> void:
+	instance_id = int(card_dict.get("instance_id", -1))
+	rank = int(card_dict.get("rank", 1))
+	suit = int(card_dict.get("suit", 0))
+	interactive = is_interactive
+	face_down = is_face_down
+	if is_node_ready():
+		_apply_layout_geometry()
+		_refresh_visuals()
+
+
+func set_card_data(p_instance_id: int, p_rank: int, p_suit: int) -> void:
 	instance_id = p_instance_id
 	rank = p_rank
 	suit = p_suit
-	face_up = p_face_up
-	interactive = p_interactive
-	card_size = p_card_size
-	_ensure_built()
-	_apply_layout_geometry()
-	refresh_visuals()
+	if is_node_ready():
+		_refresh_visuals()
+
+
+func set_compact_mode(compact: bool) -> void:
+	card_size = COMPACT_CARD_SIZE if compact else DEFAULT_CARD_SIZE
+	corner_radius = 12 if compact else 13
+	if is_node_ready():
+		_update_font_scales(compact)
+		_apply_layout_geometry()
+		_refresh_visuals()
+
+
+func set_custom_card_size(sz: Vector2, rad: int = 12) -> void:
+	card_size = sz
+	corner_radius = rad
+	if is_node_ready():
+		_update_font_scales(sz.y < 94.0)
+		_apply_layout_geometry()
+		_refresh_visuals()
+
+
+func set_fan_angle(deg: float) -> void:
+	_fan_angle_deg = deg
+	if is_node_ready() and _body != null:
+		_body.pivot_offset = card_size * 0.5
+		_body.rotation_degrees = 0.0 if (selected and interactive) else deg
 
 
 func set_selected(is_selected: bool, animate: bool = true) -> void:
-	if selected == is_selected:
+	if selected == is_selected and animate:
 		return
 	selected = is_selected
-	_ensure_built()
-	refresh_visuals()
-	var target_y := 0.0 if (selected and interactive) else _resting_y()
+	if not is_node_ready():
+		return
+	_refresh_visuals()
+	if _body == null:
+		return
+	_body.pivot_offset = card_size * 0.5
+	var target_y := (SELECTED_Y_PAD if selected else (_resting_y() + SELECTED_Y_PAD)) if interactive else 0.0
+	var target_scale := Vector2(1.04, 1.04) if (selected and interactive) else Vector2.ONE
+	var target_rot := 0.0 if (selected and interactive) else _fan_angle_deg
 	if animate and is_inside_tree():
 		if _tween != null and _tween.is_valid():
 			_tween.kill()
 		_tween = create_tween()
-		_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_tween.tween_property(_body, "position:y", target_y, 0.11)
+		_tween.set_parallel(true)
+		_tween.set_trans(Tween.TRANS_BACK if selected else Tween.TRANS_CUBIC)
+		_tween.set_ease(Tween.EASE_OUT)
+		_tween.tween_property(_body, "position:y", target_y, 0.14)
+		_tween.tween_property(_body, "scale", target_scale, 0.14)
+		_tween.tween_property(_body, "rotation_degrees", target_rot, 0.14)
 	else:
 		_body.position.y = target_y
+		_body.scale = target_scale
+		_body.rotation_degrees = target_rot
 
 
-func refresh_visuals() -> void:
-	if not _built:
+func set_face_down(is_down: bool) -> void:
+	face_down = is_down
+	if is_node_ready():
+		_refresh_visuals()
+
+
+func set_lie_highlight(lying: bool) -> void:
+	is_lying = lying
+	if is_node_ready():
+		_refresh_visuals()
+
+
+func play_flip_reveal(delay_sec: float = 0.0) -> void:
+	if not is_node_ready() or _body == null or not is_inside_tree():
+		set_face_down(false)
 		return
-	var card_theme := ThemeManager.get_card_theme()
-	var table_theme := ThemeManager.get_table_theme()
-
-	_face_root.visible = face_up
-	_back_root.visible = not face_up
-
-	if face_up:
-		var r_txt := CardData.rank_name(rank)
-		var s_txt := str(SUIT_GLYPHS.get(suit, "♠"))
-		var is_red := (suit == 1 or suit == 2)
-		var ink: Color = card_theme["suit_red"] if is_red else card_theme["suit_black"]
-
-		_tl_rank.text = r_txt
-		_tl_suit.text = s_txt
-		_center_suit.text = s_txt
-		_br_suit.text = s_txt
-		_br_rank.text = r_txt
-
-		for lbl in [_tl_rank, _tl_suit, _center_suit, _br_suit, _br_rank]:
-			lbl.add_theme_color_override("font_color", ink)
-
-		var border_col: Color = table_theme["accent"] if selected else card_theme["card_border"]
-		var border_w := 3 if selected else 2
-		_body.add_theme_stylebox_override("panel", _make_card_box(card_theme["card_bg"], border_col, border_w))
-	else:
-		var back_col: Color = card_theme["card_back"]
-		var accent_col: Color = card_theme["card_back_accent"]
-		_body.add_theme_stylebox_override("panel", _make_card_box(back_col, accent_col, 2))
-		_back_inner.add_theme_stylebox_override("panel", _make_card_box(back_col.darkened(0.14), accent_col, 1, 7))
-		_back_crest.add_theme_color_override("font_color", accent_col)
+	_body.pivot_offset = card_size * 0.5
+	set_face_down(true)
+	_body.scale = Vector2.ONE
+	var tw := create_tween()
+	if delay_sec > 0.0:
+		tw.tween_interval(delay_sec)
+	tw.tween_property(_body, "scale:x", 0.02, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void: set_face_down(false))
+	tw.tween_property(_body, "scale:x", 1.0, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-func _gui_input(event: InputEvent) -> void:
-	if not interactive or not face_up:
+func apply_theme_colors() -> void:
+	if is_node_ready():
+		_refresh_visuals()
+
+
+func _refresh_visuals() -> void:
+	var tm := get_node_or_null("/root/ThemeManager")
+	var ct: Dictionary = tm.get_card_theme() if tm != null else {
+		"card_bg": Color(0.985, 0.982, 0.965, 1.0),
+		"card_border": Color(0.84, 0.84, 0.88, 1.0),
+		"card_text": Color(0.11, 0.13, 0.18, 1.0),
+		"suit_red": Color(0.84, 0.15, 0.21, 1.0),
+		"suit_black": Color(0.11, 0.13, 0.18, 1.0),
+		"card_back": Color(0.15, 0.24, 0.44, 1.0),
+		"card_back_accent": Color(0.45, 0.72, 0.96, 1.0),
+	}
+	var tt: Dictionary = tm.get_table_theme() if tm != null else {"accent": Color(0.96, 0.74, 0.24, 1.0)}
+	var highlight_col: Color = tt["accent"]
+
+	_face_root.visible = not face_down
+	_back_root.visible = face_down
+	if _lie_badge != null:
+		_lie_badge.visible = (not face_down) and is_lying
+
+	if face_down:
+		_body.add_theme_stylebox_override("panel", _make_card_box(ct["card_back"], ct["card_border"], 1, corner_radius, 8))
+		var back_accent: Color = ct["card_back_accent"]
+		_back_inner.add_theme_stylebox_override("panel", _make_card_box(Color(back_accent.r, back_accent.g, back_accent.b, 0.14), Color.TRANSPARENT, 0, max(6, corner_radius - 4), 0))
+		_back_crest.add_theme_color_override("font_color", back_accent)
+		return
+
+	var bg_col: Color = ct["card_bg"]
+	var border_col: Color = ct["card_border"]
+	var border_w := 1
+	var shadow_sz := 10
+	if is_lying:
+		bg_col = bg_col.lerp(CORAL_LIE, 0.10)
+		border_col = CORAL_LIE
+		border_w = 2
+		shadow_sz = 12
+	elif selected and interactive:
+		border_col = highlight_col
+		border_w = 2
+		shadow_sz = 14
+
+	_body.add_theme_stylebox_override("panel", _make_card_box(bg_col, border_col, border_w, corner_radius, shadow_sz))
+
+	var is_red := (suit == 1 or suit == 2)
+	var suit_col: Color = ct["suit_red"] if is_red else ct["suit_black"]
+	var rank_str := CardData.rank_name(rank)
+
+	_tl_rank.text = rank_str
+	_br_rank.text = rank_str
+	_tl_suit.suit = suit
+	_tl_suit.suit_color = suit_col
+	_center_suit.suit = suit
+	_center_suit.suit_color = suit_col
+	_br_suit.suit = suit
+	_br_suit.suit_color = suit_col
+
+	_tl_rank.add_theme_color_override("font_color", suit_col)
+	_br_rank.add_theme_color_override("font_color", suit_col)
+
+
+func _on_body_gui_input(event: InputEvent) -> void:
+	if not interactive:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_is_pressing = true
-			_press_pos = event.global_position
-		elif _is_pressing:
-			_is_pressing = false
-			if event.global_position.distance_to(_press_pos) <= TAP_DRAG_THRESHOLD_PX:
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			_press_active = true
+			_press_pos = mb.global_position
+		elif _press_active:
+			_press_active = false
+			if mb.global_position.distance_to(_press_pos) <= 18.0:
 				card_pressed.emit(instance_id)
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_SORT_CHILDREN:
-		if _built and _body != null:
-			_body.size = card_size
-			_body.position.x = 0.0
-			if _tween == null or not _tween.is_valid():
-				_body.position.y = 0.0 if (selected and interactive) else _resting_y()
-
-
-func _ensure_built() -> void:
-	if _built:
-		return
-	_built = true
-	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+func _build_ui() -> void:
+	var tm := get_node_or_null("/root/ThemeManager")
+	var bold_font: Font = tm.get_bold_font() if tm != null else null
+	var semi_font: Font = tm.get_semibold_font() if tm != null else null
 
 	_body = PanelContainer.new()
-	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.mouse_filter = Control.MOUSE_FILTER_PASS
+	_body.gui_input.connect(_on_body_gui_input)
 	add_child(_body)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 6)
-	margin.add_theme_constant_override("margin_top", 5)
-	margin.add_theme_constant_override("margin_right", 6)
-	margin.add_theme_constant_override("margin_bottom", 5)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 6)
+	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_right", 6)
+	margin.add_theme_constant_override("margin_bottom", 4)
 	_body.add_child(margin)
 
 	_face_root = Control.new()
@@ -163,32 +252,59 @@ func _ensure_built() -> void:
 	margin.add_child(_face_root)
 
 	var tl_box := VBoxContainer.new()
-	tl_box.add_theme_constant_override("separation", -3)
+	tl_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	tl_box.add_theme_constant_override("separation", 0)
 	tl_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_face_root.add_child(tl_box)
 
-	_tl_rank = _make_label(16, HORIZONTAL_ALIGNMENT_LEFT)
-	_tl_suit = _make_label(14, HORIZONTAL_ALIGNMENT_LEFT)
+	_tl_rank = _make_label(16, HORIZONTAL_ALIGNMENT_CENTER, bold_font)
+	_tl_suit = SuitIconScene.new()
+	_tl_suit.custom_minimum_size = Vector2(12, 12)
+	_tl_suit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	tl_box.add_child(_tl_rank)
 	tl_box.add_child(_tl_suit)
 
-	_center_suit = _make_label(34, HORIZONTAL_ALIGNMENT_CENTER)
-	_center_suit.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_center_suit.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_face_root.add_child(_center_suit)
+	var center_holder := CenterContainer.new()
+	center_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_face_root.add_child(center_holder)
+	_center_suit = SuitIconScene.new()
+	_center_suit.custom_minimum_size = Vector2(26, 26)
+	center_holder.add_child(_center_suit)
 
 	var br_box := VBoxContainer.new()
 	br_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	br_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	br_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	br_box.add_theme_constant_override("separation", -3)
+	br_box.add_theme_constant_override("separation", 0)
 	br_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_face_root.add_child(br_box)
 
-	_br_suit = _make_label(13, HORIZONTAL_ALIGNMENT_RIGHT)
-	_br_rank = _make_label(15, HORIZONTAL_ALIGNMENT_RIGHT)
+	_br_suit = SuitIconScene.new()
+	_br_suit.custom_minimum_size = Vector2(10, 10)
+	_br_suit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_br_rank = _make_label(13, HORIZONTAL_ALIGNMENT_CENTER, bold_font)
 	br_box.add_child(_br_suit)
 	br_box.add_child(_br_rank)
+
+	_lie_badge = PanelContainer.new()
+	_lie_badge.visible = false
+	_lie_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_lie_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_lie_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lie_badge.add_theme_stylebox_override("panel", _make_card_box(CORAL_LIE, Color.TRANSPARENT, 0, 999, 4))
+	var lie_pad := MarginContainer.new()
+	lie_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lie_pad.add_theme_constant_override("margin_left", 6)
+	lie_pad.add_theme_constant_override("margin_right", 6)
+	lie_pad.add_theme_constant_override("margin_top", 2)
+	lie_pad.add_theme_constant_override("margin_bottom", 2)
+	_lie_badge.add_child(lie_pad)
+	_lie_badge_lbl = _make_label(10, HORIZONTAL_ALIGNMENT_CENTER, bold_font)
+	_lie_badge_lbl.text = "LIE"
+	_lie_badge_lbl.add_theme_color_override("font_color", INK_ON_CORAL)
+	lie_pad.add_child(_lie_badge_lbl)
+	_face_root.add_child(_lie_badge)
 
 	_back_root = Control.new()
 	_back_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -200,41 +316,62 @@ func _ensure_built() -> void:
 	_back_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_back_root.add_child(_back_inner)
 
-	_back_crest = _make_label(26, HORIZONTAL_ALIGNMENT_CENTER)
+	_back_crest = _make_label(26, HORIZONTAL_ALIGNMENT_CENTER, bold_font)
 	_back_crest.text = "✦"
 	_back_crest.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_back_crest.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_back_inner.add_child(_back_crest)
 
 
+func _update_font_scales(compact: bool) -> void:
+	if _tl_rank == null:
+		return
+	_tl_rank.add_theme_font_size_override("font_size", 15 if compact else 16)
+	_br_rank.add_theme_font_size_override("font_size", 12 if compact else 13)
+	if _tl_suit != null:
+		_tl_suit.custom_minimum_size = Vector2(11, 11) if compact else Vector2(12, 12)
+	if _br_suit != null:
+		_br_suit.custom_minimum_size = Vector2(9, 9) if compact else Vector2(10, 10)
+	if _center_suit != null:
+		_center_suit.custom_minimum_size = Vector2(23, 23) if compact else Vector2(26, 26)
+
+
 func _apply_layout_geometry() -> void:
-	var total_h := card_size.y + (_resting_y())
+	var pad_h := (_resting_y() + SELECTED_Y_PAD) if interactive else 0.0
+	var total_h := card_size.y + pad_h
 	custom_minimum_size = Vector2(card_size.x, total_h)
+	size = custom_minimum_size
 	if _body != null:
 		_body.custom_minimum_size = card_size
 		_body.size = card_size
-		_body.position = Vector2(0.0, 0.0 if (selected and interactive) else _resting_y())
+		_body.pivot_offset = card_size * 0.5
+		_body.position = Vector2(0.0, (SELECTED_Y_PAD if selected else (_resting_y() + SELECTED_Y_PAD)) if interactive else 0.0)
+		_body.scale = Vector2(1.04, 1.04) if (selected and interactive) else Vector2.ONE
+		_body.rotation_degrees = 0.0 if (selected and interactive) else _fan_angle_deg
 
 
 func _resting_y() -> float:
 	return RAISE_OFFSET_PX if interactive else 0.0
 
 
-func _make_label(font_sz: int, align: HorizontalAlignment) -> Label:
+func _make_label(font_sz: int, align: HorizontalAlignment, font_override: Font = null) -> Label:
 	var lbl := Label.new()
 	lbl.horizontal_alignment = align
 	lbl.add_theme_font_size_override("font_size", font_sz)
+	if font_override != null:
+		lbl.add_theme_font_override("font", font_override)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return lbl
 
 
-func _make_card_box(bg: Color, border: Color, border_w: int, radius: int = 10) -> StyleBoxFlat:
+func _make_card_box(bg: Color, border: Color, border_w: int, radius: int = 14, shadow_sz: int = 10) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
 	sb.set_corner_radius_all(radius)
-	sb.shadow_size = 4
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.28)
-	sb.shadow_offset = Vector2(0.0, 2.0)
+	if shadow_sz > 0:
+		sb.shadow_size = shadow_sz
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.30)
+		sb.shadow_offset = Vector2(0.0, 3.0)
 	return sb
