@@ -71,6 +71,9 @@ func _ready() -> void:
 	_select_game(_selected_game_id)
 	_update_deck_display()
 	_apply_theme()
+	var pending_toast := NetworkManager.consume_pending_toast()
+	if not pending_toast.is_empty():
+		_show_toast(pending_toast)
 
 
 func _setup_rule_presets() -> void:
@@ -204,13 +207,11 @@ func _on_play_bots_pressed() -> void:
 
 
 func _on_lan_pressed() -> void:
-	var res := NetworkManager.host_lan_session(7777)
-	NetworkManager.request_match_start(_selected_game_id, _build_current_match_config())
-	_show_toast("%s • Preset: %s (%d decks)" % [
-		str(res["message"]),
-		BluffConfigScript.preset_label(_selected_preset),
-		_deck_count,
-	])
+	NetworkManager.room_config["game_id"] = _selected_game_id
+	NetworkManager.room_config["rule_preset"] = _selected_preset
+	NetworkManager.room_config["deck_count"] = _deck_count
+	NetworkManager.room_config["target_players"] = _player_count
+	get_tree().change_scene_to_file("res://hub/scenes/LanBrowser.tscn")
 
 
 func _on_online_pressed() -> void:

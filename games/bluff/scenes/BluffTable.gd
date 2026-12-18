@@ -66,6 +66,7 @@ func _ready() -> void:
 	add_child(_sfx)
 
 	_controller = BluffControllerScript.new()
+	_controller.name = "BluffMatchController"
 	add_child(_controller)
 
 	_build_rank_picker()
@@ -109,7 +110,14 @@ func _start_new_match() -> void:
 	_rank_picker_panel.visible = false
 	_match_over_overlay.visible = false
 	_reveal_strip_panel.visible = false
-	_controller.start_offline_match(_active_config, _player_count)
+	if NetworkManager.session_mode == NetworkManager.SessionMode.LAN:
+		_controller.start_lan_match(NetworkManager.pending_match_config)
+		if _controller.config != null:
+			_active_config = _controller.config
+		_hub_btn.text = "Leave"
+	else:
+		_controller.start_offline_match(_active_config, _player_count)
+		_hub_btn.text = "Hub"
 	_rebuild_opponent_strip()
 	_refresh_all()
 
@@ -121,7 +129,7 @@ func _connect_signals() -> void:
 	_mute_btn.pressed.connect(_toggle_mute)
 	_hub_btn.pressed.connect(_go_to_hub)
 	_back_to_hub_btn.pressed.connect(_go_to_hub)
-	_rematch_btn.pressed.connect(_start_new_match)
+	_rematch_btn.pressed.connect(_on_rematch_or_lobby_pressed)
 
 	_sort_btn.pressed.connect(_toggle_sort_mode)
 	_clear_sel_btn.pressed.connect(func() -> void:
@@ -258,6 +266,11 @@ func _refresh_all() -> void:
 
 
 func _refresh_opponents(pub: Dictionary) -> void:
+	var order: Array = pub.get("player_order", [])
+	var expected_opponents := maxi(0, order.size() - (1 if order.has(_controller.local_player_id) else 0))
+	if _opponent_badges.size() != expected_opponents:
+		_rebuild_opponent_strip()
+
 	var current_pid := int(pub.get("current_player_id", -1))
 	var hand_counts: Dictionary = pub.get("hand_counts", {})
 	var tt := ThemeManager.get_table_theme()
@@ -270,6 +283,8 @@ func _refresh_opponents(pub: Dictionary) -> void:
 		var status_lbl: Label = entry["status_label"]
 		var count_lbl: Label = entry["count_label"]
 
+		var info := _controller.get_player_info(pid)
+		name_lbl.text = "%s (%s)" % [str(info.get("name", "Player")), str(info.get("personality_label", "Bot"))]
 		var cards_left := int(hand_counts.get(pid, 0))
 		count_lbl.text = "%d" % cards_left
 		status_lbl.text = _controller.get_player_status(pid)
@@ -519,6 +534,23 @@ func _on_match_won(winner_id: int, stats: Dictionary) -> void:
 		int(stats.get("turns_played", 0)),
 	]
 
+	if NetworkManager.session_mode == NetworkManager.SessionMode.LAN:
+		_rematch_btn.text = "Return to Lobby" if NetworkManager.is_host else "Host Controls Lobby"
+		_rematch_btn.disabled = not NetworkManager.is_host
+		_back_to_hub_btn.text = "Leave Room"
+	else:
+		_rematch_btn.text = "Rematch"
+		_rematch_btn.disabled = false
+		_back_to_hub_btn.text = "Back to Hub"
+
+
+func _on_rematch_or_lobby_pressed() -> void:
+	if NetworkManager.session_mode == NetworkManager.SessionMode.LAN:
+		if NetworkManager.is_host:
+			NetworkManager.return_to_lobby()
+	else:
+		_start_new_match()
+
 
 func _toggle_sort_mode() -> void:
 	_sort_mode = SortMode.SUIT if _sort_mode == SortMode.RANK else SortMode.RANK
@@ -545,7 +577,10 @@ func _toggle_mute() -> void:
 
 
 func _go_to_hub() -> void:
-	get_tree().change_scene_to_file("res://hub/scenes/HubMain.tscn")
+	if NetworkManager.session_mode == NetworkManager.SessionMode.LAN:
+		NetworkManager.leave_room()
+	else:
+		get_tree().change_scene_to_file("res://hub/scenes/HubMain.tscn")
 
 
 func _apply_theme() -> void:

@@ -1,8 +1,7 @@
 class_name BluffMatchController
 extends Node
 ## Network-ready match controller sitting between BluffEngine and BluffTable UI.
-## All actions route through request_play / request_pass / request_call_bluff so Phase 3
-## LAN/Online RPCs can hook straight into the same command boundary.
+## Supports both OFFLINE_BOTS and host-authoritative LAN ENet multiplayer over the exact same signals.
 
 signal state_changed
 signal play_announced(player_id: int, count: int, declared_rank: int)
@@ -26,6 +25,11 @@ const PENDING_WIN_HUMAN_WINDOW_SEC := 4.50
 var engine: BluffEngine = BluffEngine.new()
 var config: BluffConfig
 var human_player_id: int = 1
+var local_player_id: int = 1
+var is_lan_mode: bool = false
+var is_host_authority: bool = true
+var network_manager: Node = null
+
 var player_profiles: Dictionary = {}
 var player_statuses: Dictionary = {}
 var last_bluff_result: Dictionary = {}
@@ -40,6 +44,9 @@ var _pending_win_timer: Timer
 
 var _stats: Dictionary = {}
 var _last_play_secret_bluff: bool = false
+var _cached_public_state: Dictionary = {}
+var _cached_private_hand: Array[Dictionary] = []
+var _client_pending_timer_sec: float = 0.0
 
 
 func _ready() -> void:
@@ -60,9 +67,28 @@ func _ready() -> void:
 	add_child(_pending_win_timer)
 
 
+func _process(delta: float) -> void:
+	if is_lan_mode and not is_host_authority and _client_pending_timer_sec > 0.0:
+		_client_pending_timer_sec = maxf(0.0, _client_pending_timer_sec - delta)
+
+
+func set_network_manager(net: Node) -> void:
+	network_manager = net
+
+
+func _get_net() -> Node:
+	if network_manager != null:
+		return network_manager
+	return get_node_or_null("/root/NetworkManager")
+
+
 func start_offline_match(p_config: BluffConfig, total_players: int = 4, rng_seed: int = 0) -> Dictionary:
 	_stop_all_timers()
 	_match_epoch += 1
+	is_lan_mode = false
+	is_host_authority = true
+	local_player_id = 1
+	human_player_id = 1
 
 	config = p_config if p_config != null else BluffConfig.create_indian_free_rank(1)
 	var count := clampi(total_players, 2, 4)
@@ -70,8 +96,9 @@ func start_offline_match(p_config: BluffConfig, total_players: int = 4, rng_seed
 	player_profiles.clear()
 	player_statuses.clear()
 	last_bluff_result.clear()
+	_cached_public_state.clear()
+	_cached_private_hand.clear()
 
-	human_player_id = 1
 	player_ids.append(1)
 	player_profiles[1] = {
 		"id": 1,
@@ -106,13 +133,7 @@ func start_offline_match(p_config: BluffConfig, total_players: int = 4, rng_seed
 		_phase = MatchPhase.IDLE
 		return setup_res
 
-	_stats = {
-		"bluffs_caught": 0,
-		"successful_bluffs": 0,
-		"false_bluff_calls": 0,
-		"turns_played": 0,
-	}
-	_last_play_secret_bluff = false
+	_reset_match_stats()
 	_phase = MatchPhase.AWAITING_TURN
 	last_event_text = "Match started (%d players, %d decks) — Your lead!" % [count, config.sanitized_deck_count()]
 
@@ -121,7 +142,261 @@ func start_offline_match(p_config: BluffConfig, total_players: int = 4, rng_seed
 	return setup_res
 
 
+func start_lan_match(serialized_config: Dictionary) -> Dictionary:
+	_stop_all_timers()
+	_match_epoch += 1
+	is_lan_mode = true
+
+	var net := _get_net()
+	is_host_authority = true if net == null else bool(net.get("is_host"))
+	local_player_id = 1 if net == null else int(net.get("local_player_id"))
+	human_player_id = local_player_id
+
+	if net != null and net.has_signal("peer_disconnected_in_match"):
+		var cb := Callable(self, "_on_peer_disconnected_in_match")
+		if not net.is_connected("peer_disconnected_in_match", cb):
+			net.connect("peer_disconnected_in_match", cb)
+
+	var preset := int(serialized_config.get("rule_preset", BluffConfig.RulePreset.INDIAN_FREE_RANK))
+	var decks := clampi(int(serialized_config.get("deck_count", 1)), 1, 4)
+	match preset:
+		BluffConfig.RulePreset.SEQUENTIAL_A_TO_K:
+			config = BluffConfig.create_sequential_a_to_k(decks)
+		BluffConfig.RulePreset.CUSTOM:
+			config = BluffConfig.create_custom(decks)
+		_:
+			config = BluffConfig.create_indian_free_rank(decks)
+
+	player_profiles.clear()
+	player_statuses.clear()
+	last_bluff_result.clear()
+	_cached_public_state.clear()
+	_cached_private_hand.clear()
+
+	var human_players: Dictionary = serialized_config.get("players", {})
+	var peer_ids: Array = human_players.keys()
+	peer_ids.sort()
+
+	var ordered_ids: Array[int] = []
+	for pid_var in peer_ids:
+		var pid := int(pid_var)
+		var info: Dictionary = human_players[pid_var]
+		ordered_ids.append(pid)
+		player_profiles[pid] = {
+			"id": pid,
+			"name": str(info.get("name", "Player %d" % pid)),
+			"is_bot": bool(info.get("is_bot", false)),
+			"personality": -1,
+			"personality_label": "Host" if pid == 1 else "Player",
+		}
+		player_statuses[pid] = "Ready"
+
+	var target_players := clampi(int(serialized_config.get("target_players", ordered_ids.size())), 2, 4)
+	var fill_with_bots := bool(serialized_config.get("fill_with_bots", true))
+	var personalities := [
+		BluffBotAI.Personality.CAUTIOUS,
+		BluffBotAI.Personality.AGGRESSIVE,
+		BluffBotAI.Personality.UNPREDICTABLE,
+	]
+	if fill_with_bots:
+		var bot_num := 1
+		while ordered_ids.size() < target_players:
+			var bot_id := -bot_num
+			var p_idx: int = personalities[(bot_num - 1) % personalities.size()]
+			ordered_ids.append(bot_id)
+			player_profiles[bot_id] = {
+				"id": bot_id,
+				"name": "Bot %d" % bot_num,
+				"is_bot": true,
+				"personality": p_idx,
+				"personality_label": BluffBotAI.personality_label(p_idx),
+			}
+			player_statuses[bot_id] = "Ready"
+			bot_num += 1
+
+	_reset_match_stats()
+
+	if is_host_authority:
+		var actual_seed := int(serialized_config.get("rng_seed", 0))
+		if actual_seed == 0:
+			actual_seed = int(Time.get_ticks_usec() ^ _rng.randi())
+		var setup_res := engine.setup_match(ordered_ids, config, actual_seed)
+		if not setup_res.get("ok", false):
+			_phase = MatchPhase.IDLE
+			return setup_res
+
+		_phase = MatchPhase.AWAITING_TURN
+		last_event_text = "LAN Match started (%d players, %d decks) — %s leads!" % [
+			ordered_ids.size(),
+			config.sanitized_deck_count(),
+			get_player_name(engine.get_current_player_id()),
+		]
+		_broadcast_all_hands()
+		_broadcast_public_state({"type": "start"})
+		state_changed.emit()
+		_schedule_if_needed()
+		return setup_res
+
+	_phase = MatchPhase.AWAITING_TURN
+	last_event_text = "Synced with Host — waiting for initial deal..."
+	if multiplayer != null and multiplayer.has_multiplayer_peer():
+		rpc_id(1, "server_client_ready")
+	state_changed.emit()
+	return {"ok": true, "mode": "lan_client"}
+
+
 func request_play(player_id: int, instance_ids: Array[int], declared_rank: int) -> Dictionary:
+	if is_lan_mode and not is_host_authority:
+		if _phase != MatchPhase.AWAITING_TURN:
+			return {"ok": false, "error": "Match is not awaiting a turn"}
+		rpc_id(1, "server_request_play", instance_ids, declared_rank)
+		return {"ok": true, "pending": true}
+	return _execute_play(player_id, instance_ids, declared_rank)
+
+
+func request_pass(player_id: int) -> Dictionary:
+	if is_lan_mode and not is_host_authority:
+		if _phase != MatchPhase.AWAITING_TURN:
+			return {"ok": false, "error": "Match is not awaiting a turn"}
+		rpc_id(1, "server_request_pass")
+		return {"ok": true, "pending": true}
+	return _execute_pass(player_id)
+
+
+func request_call_bluff(caller_id: int) -> Dictionary:
+	if is_lan_mode and not is_host_authority:
+		if _phase != MatchPhase.AWAITING_TURN:
+			return {"ok": false, "error": "Cannot call bluff right now"}
+		rpc_id(1, "server_request_call_bluff")
+		return {"ok": true, "pending": true}
+	return _execute_call_bluff(caller_id)
+
+
+@rpc("any_peer", "reliable")
+func server_client_ready() -> void:
+	if not is_lan_mode or not is_host_authority or _phase == MatchPhase.IDLE:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id <= 1:
+		return
+	if engine.player_order.has(sender_id):
+		rpc_id(sender_id, "client_receive_private_hand", engine.get_player_hand(sender_id))
+	var event_payload := {
+		"type": "sync",
+		"phase": _phase,
+		"last_event_text": last_event_text,
+		"player_statuses": player_statuses.duplicate(true),
+		"player_profiles": player_profiles.duplicate(true),
+		"stats": get_match_stats(),
+		"last_bluff_result": last_bluff_result.duplicate(true),
+	}
+	rpc_id(sender_id, "client_receive_public_state", engine.get_public_state(), event_payload)
+
+
+@rpc("any_peer", "reliable")
+func server_request_play(instance_ids: Array, declared_rank: int) -> void:
+	if not is_lan_mode or not is_host_authority:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not engine.player_order.has(sender_id):
+		return
+	var typed_ids: Array[int] = []
+	for cid in instance_ids:
+		typed_ids.append(int(cid))
+	_execute_play(sender_id, typed_ids, declared_rank)
+
+
+@rpc("any_peer", "reliable")
+func server_request_pass() -> void:
+	if not is_lan_mode or not is_host_authority:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not engine.player_order.has(sender_id):
+		return
+	_execute_pass(sender_id)
+
+
+@rpc("any_peer", "reliable")
+func server_request_call_bluff() -> void:
+	if not is_lan_mode or not is_host_authority:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not engine.player_order.has(sender_id):
+		return
+	_execute_call_bluff(sender_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func client_receive_private_hand(hand_cards: Array) -> void:
+	if is_host_authority:
+		return
+	var typed_hand: Array[Dictionary] = []
+	for item in hand_cards:
+		if item is Dictionary:
+			typed_hand.append((item as Dictionary).duplicate(true))
+	_cached_private_hand = typed_hand
+	state_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func client_receive_public_state(pub_state: Dictionary, event_info: Dictionary) -> void:
+	if is_host_authority:
+		return
+	_cached_public_state = pub_state.duplicate(true)
+	if event_info.has("player_statuses"):
+		player_statuses = (event_info["player_statuses"] as Dictionary).duplicate(true)
+	if event_info.has("player_profiles"):
+		player_profiles = (event_info["player_profiles"] as Dictionary).duplicate(true)
+	if event_info.has("last_event_text"):
+		last_event_text = str(event_info["last_event_text"])
+	if event_info.has("stats"):
+		_stats = (event_info["stats"] as Dictionary).duplicate(true)
+
+	var ev_type := str(event_info.get("type", ""))
+	if ev_type == "bluff":
+		last_bluff_result = (event_info.get("bluff_result", {}) as Dictionary).duplicate(true)
+		_phase = MatchPhase.BLUFF_REVEAL
+		_client_pending_timer_sec = 0.0
+		bluff_resolved.emit(last_bluff_result)
+	elif ev_type == "reveal_end":
+		last_bluff_result.clear()
+		_phase = MatchPhase.AWAITING_TURN
+	elif ev_type == "match_won":
+		last_bluff_result.clear()
+		_phase = MatchPhase.FINISHED
+		_client_pending_timer_sec = 0.0
+		state_changed.emit()
+		match_won.emit(int(pub_state.get("winner_id", -1)), _stats.duplicate(true))
+		return
+	elif event_info.has("phase"):
+		_phase = int(event_info["phase"]) as MatchPhase
+	else:
+		_phase = MatchPhase.FINISHED if bool(pub_state.get("is_finished", false)) else MatchPhase.AWAITING_TURN
+
+	if ev_type == "play":
+		play_announced.emit(
+			int(event_info.get("player_id", -1)),
+			int(event_info.get("count", 0)),
+			int(event_info.get("declared_rank", 1))
+		)
+	elif ev_type == "pass":
+		player_passed.emit(int(event_info.get("player_id", -1)))
+		if bool(event_info.get("pile_cleared", false)):
+			pile_cleared.emit()
+
+	if (
+		_phase == MatchPhase.AWAITING_TURN
+		and int(pub_state.get("pending_winner_id", -1)) != -1
+		and int(pub_state.get("current_player_id", -1)) == local_player_id
+	):
+		_client_pending_timer_sec = PENDING_WIN_HUMAN_WINDOW_SEC
+	else:
+		_client_pending_timer_sec = 0.0
+
+	state_changed.emit()
+
+
+func _execute_play(player_id: int, instance_ids: Array[int], declared_rank: int) -> Dictionary:
 	if _phase != MatchPhase.AWAITING_TURN:
 		return {"ok": false, "error": "Match is not awaiting a turn"}
 
@@ -131,7 +406,6 @@ func request_play(player_id: int, instance_ids: Array[int], declared_rank: int) 
 		_schedule_if_needed()
 		return res
 
-	# Previous unchallenged play in same round survived.
 	if _last_play_secret_bluff:
 		_stats["successful_bluffs"] = int(_stats["successful_bluffs"]) + 1
 	_last_play_secret_bluff = _did_last_play_bluff()
@@ -144,13 +418,22 @@ func request_play(player_id: int, instance_ids: Array[int], declared_rank: int) 
 	if int(res.get("pending_winner_id", -1)) == player_id:
 		last_event_text = "%s played final %dx %s — Bluff check!" % [get_player_name(player_id), count, rank_str]
 
+	if is_lan_mode and is_host_authority:
+		_send_private_hand(player_id)
+		_broadcast_public_state({
+			"type": "play",
+			"player_id": player_id,
+			"count": count,
+			"declared_rank": declared_rank,
+		})
+
 	play_announced.emit(player_id, count, declared_rank)
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
 
 
-func request_pass(player_id: int) -> Dictionary:
+func _execute_pass(player_id: int) -> Dictionary:
 	if _phase != MatchPhase.AWAITING_TURN:
 		return {"ok": false, "error": "Match is not awaiting a turn"}
 
@@ -165,7 +448,8 @@ func request_pass(player_id: int) -> Dictionary:
 	last_event_text = "%s passed" % get_player_name(player_id)
 	player_passed.emit(player_id)
 
-	if res.get("pile_cleared", false):
+	var was_cleared := bool(res.get("pile_cleared", false))
+	if was_cleared:
 		if _last_play_secret_bluff:
 			_stats["successful_bluffs"] = int(_stats["successful_bluffs"]) + 1
 		_last_play_secret_bluff = false
@@ -183,12 +467,19 @@ func request_pass(player_id: int) -> Dictionary:
 		_finish_match()
 		return res
 
+	if is_lan_mode and is_host_authority:
+		_broadcast_public_state({
+			"type": "pass",
+			"player_id": player_id,
+			"pile_cleared": was_cleared,
+		})
+
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
 
 
-func request_call_bluff(caller_id: int) -> Dictionary:
+func _execute_call_bluff(caller_id: int) -> Dictionary:
 	if _phase != MatchPhase.AWAITING_TURN:
 		return {"ok": false, "error": "Cannot call bluff right now"}
 
@@ -231,6 +522,14 @@ func request_call_bluff(caller_id: int) -> Dictionary:
 
 	last_bluff_result = res.duplicate(true)
 	_phase = MatchPhase.BLUFF_REVEAL
+
+	if is_lan_mode and is_host_authority:
+		_send_private_hand(loser_id)
+		_broadcast_public_state({
+			"type": "bluff",
+			"bluff_result": last_bluff_result,
+		})
+
 	bluff_resolved.emit(last_bluff_result)
 	state_changed.emit()
 	_reveal_timer.start(BLUFF_REVEAL_SEC)
@@ -238,11 +537,18 @@ func request_call_bluff(caller_id: int) -> Dictionary:
 
 
 func get_public_state() -> Dictionary:
+	if is_lan_mode and not is_host_authority:
+		return _cached_public_state.duplicate(true)
 	return engine.get_public_state()
 
 
 func get_human_hand() -> Array[Dictionary]:
-	return engine.get_player_hand(human_player_id)
+	if is_lan_mode and not is_host_authority:
+		var copy: Array[Dictionary] = []
+		for c in _cached_private_hand:
+			copy.append(c.duplicate(true))
+		return copy
+	return engine.get_player_hand(local_player_id)
 
 
 func get_player_info(pid: int) -> Dictionary:
@@ -251,6 +557,8 @@ func get_player_info(pid: int) -> Dictionary:
 
 func get_player_name(pid: int) -> String:
 	var info: Dictionary = player_profiles.get(pid, {})
+	if pid == local_player_id and not is_lan_mode:
+		return "You"
 	return str(info.get("name", "Player %d" % pid))
 
 
@@ -259,6 +567,8 @@ func get_player_status(pid: int) -> String:
 
 
 func get_match_stats() -> Dictionary:
+	if is_lan_mode and not is_host_authority:
+		return _stats.duplicate(true)
 	var out := _stats.duplicate(true)
 	out["turns_played"] = engine.turn_number
 	return out
@@ -269,47 +579,56 @@ func is_bluff_reveal_active() -> bool:
 
 
 func is_human_turn() -> bool:
-	return _phase == MatchPhase.AWAITING_TURN and engine.get_current_player_id() == human_player_id
+	if _phase != MatchPhase.AWAITING_TURN:
+		return false
+	var pub := get_public_state()
+	return int(pub.get("current_player_id", -1)) == local_player_id
 
 
 func is_free_rank_lead() -> bool:
-	if config == null:
+	if config == null or config.uses_sequential_ranks():
 		return false
-	if config.uses_sequential_ranks():
-		return false
-	return engine.current_declared_rank == 0
+	var pub := get_public_state()
+	return int(pub.get("current_declared_rank", 0)) == 0
 
 
 func get_pending_win_time_left() -> float:
+	if is_lan_mode and not is_host_authority:
+		return _client_pending_timer_sec
 	if _pending_win_timer != null and not _pending_win_timer.is_stopped():
 		return _pending_win_timer.time_left
 	return 0.0
 
 
 func can_player_pass(pid: int) -> bool:
-	if _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
+	var pub := get_public_state()
+	if _phase != MatchPhase.AWAITING_TURN or bool(pub.get("is_finished", false)):
 		return false
-	if engine.get_current_player_id() != pid:
+	if int(pub.get("current_player_id", -1)) != pid:
 		return false
-	if engine.pending_winner_id != -1:
+	if int(pub.get("pending_winner_id", -1)) != -1:
 		return true
-	return config != null and config.allow_pass and not engine.last_play.is_empty()
+	var lp: Dictionary = pub.get("last_play", {})
+	return config != null and config.allow_pass and not lp.is_empty()
 
 
 func can_player_call_bluff(pid: int) -> bool:
-	if _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
+	var pub := get_public_state()
+	if _phase != MatchPhase.AWAITING_TURN or bool(pub.get("is_finished", false)):
 		return false
-	if engine.last_play.is_empty():
+	var lp: Dictionary = pub.get("last_play", {})
+	if lp.is_empty():
 		return false
-	var accused_id: int = int(engine.last_play.get("player_id", -1))
+	var accused_id: int = int(lp.get("player_id", -1))
 	if accused_id == -1 or pid == accused_id:
 		return false
 	if config != null and config.bluff_caller_mode == BluffConfig.BluffCallerMode.NEXT_PLAYER_ONLY:
-		if not engine.passes_since_last_play.is_empty():
+		var passes: Array = pub.get("passes_since_last_play", [])
+		if not passes.is_empty():
 			return false
-		var order: Array = engine.player_order
+		var order: Array = pub.get("player_order", [])
 		var accused_idx := order.find(accused_id)
-		if accused_idx == -1:
+		if accused_idx == -1 or order.is_empty():
 			return false
 		var expected_next: int = int(order[(accused_idx + 1) % order.size()])
 		return pid == expected_next
@@ -317,22 +636,23 @@ func can_player_call_bluff(pid: int) -> bool:
 
 
 func _schedule_if_needed() -> void:
+	if not is_host_authority:
+		return
 	if _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
 		return
 	var current_pid := engine.get_current_player_id()
 	var profile: Dictionary = player_profiles.get(current_pid, {})
 	if bool(profile.get("is_bot", false)):
 		_turn_timer.start(_rng.randf_range(BOT_TURN_MIN_SEC, BOT_TURN_MAX_SEC))
-	elif current_pid == human_player_id and engine.pending_winner_id != -1:
+	elif engine.pending_winner_id != -1:
 		_pending_win_timer.start(PENDING_WIN_HUMAN_WINDOW_SEC)
 
 
 func _on_turn_timer_timeout() -> void:
-	if _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
+	if not is_host_authority or _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
 		return
 
 	var pub := engine.get_public_state()
-	# In ANYONE mode, check if any eligible bot wants to challenge the latest play first.
 	var current_pid := engine.get_current_player_id()
 	if not engine.last_play.is_empty():
 		var accused_id: int = int(engine.last_play.get("player_id", -1))
@@ -349,10 +669,9 @@ func _on_turn_timer_timeout() -> void:
 			var bot_hand := engine.get_player_hand(bot_pid)
 			var personality := int(player_profiles[bot_pid]["personality"])
 			if BluffBotAI.choose_bluff_call(bot_pid, bot_hand, pub, config, personality, _rng):
-				request_call_bluff(bot_pid)
+				_execute_call_bluff(bot_pid)
 				return
 
-	# Current bot takes its play/pass turn.
 	if not bool(player_profiles.get(current_pid, {}).get("is_bot", false)):
 		return
 
@@ -365,30 +684,52 @@ func _on_turn_timer_timeout() -> void:
 		for cid in raw_ids:
 			ids.append(int(cid))
 		var rank := int(decision.get("declared_rank", 1))
-		var res := request_play(current_pid, ids, rank)
+		var res := _execute_play(current_pid, ids, rank)
 		if not res.get("ok", false) and can_player_pass(current_pid):
-			request_pass(current_pid)
+			_execute_pass(current_pid)
 	else:
-		request_pass(current_pid)
+		_execute_pass(current_pid)
 
 
 func _on_reveal_timer_timeout() -> void:
-	if _phase != MatchPhase.BLUFF_REVEAL:
+	if not is_host_authority or _phase != MatchPhase.BLUFF_REVEAL:
 		return
 	last_bluff_result.clear()
 	if engine.is_finished:
 		_finish_match()
 	else:
 		_phase = MatchPhase.AWAITING_TURN
+		if is_lan_mode:
+			_broadcast_public_state({"type": "reveal_end"})
 		state_changed.emit()
 		_schedule_if_needed()
 
 
 func _on_pending_win_timer_timeout() -> void:
-	if _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
+	if not is_host_authority or _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
 		return
-	if engine.pending_winner_id != -1 and engine.get_current_player_id() == human_player_id:
-		request_pass(human_player_id)
+	if engine.pending_winner_id != -1:
+		_execute_pass(engine.get_current_player_id())
+
+
+func _on_peer_disconnected_in_match(peer_id: int, removed_info: Dictionary) -> void:
+	if not is_lan_mode or not is_host_authority:
+		return
+	if not engine.player_order.has(peer_id):
+		return
+	var orig_name := str(removed_info.get("name", get_player_name(peer_id)))
+	player_profiles[peer_id] = {
+		"id": peer_id,
+		"name": "%s (Bot)" % orig_name,
+		"is_bot": true,
+		"personality": BluffBotAI.Personality.CAUTIOUS,
+		"personality_label": "Bot (Takeover)",
+	}
+	player_statuses[peer_id] = "Bot Takeover"
+	last_event_text = "%s disconnected — Bot took over" % orig_name
+	_broadcast_public_state({"type": "bot_takeover", "peer_id": peer_id})
+	state_changed.emit()
+	_schedule_if_needed()
 
 
 func _finish_match() -> void:
@@ -396,8 +737,51 @@ func _finish_match() -> void:
 	_phase = MatchPhase.FINISHED
 	var stats := get_match_stats()
 	last_event_text = "%s wins the match!" % get_player_name(engine.winner_id)
+	if is_lan_mode and is_host_authority:
+		_broadcast_public_state({"type": "match_won"})
 	state_changed.emit()
 	match_won.emit(engine.winner_id, stats)
+
+
+func _broadcast_all_hands() -> void:
+	if not is_lan_mode or not is_host_authority:
+		return
+	for pid in engine.player_order:
+		if pid > 1 and not bool(player_profiles.get(pid, {}).get("is_bot", false)):
+			_send_private_hand(pid)
+
+
+func _send_private_hand(pid: int) -> void:
+	if not is_lan_mode or not is_host_authority or pid <= 1:
+		return
+	if bool(player_profiles.get(pid, {}).get("is_bot", false)):
+		return
+	if multiplayer != null and multiplayer.has_multiplayer_peer():
+		rpc_id(pid, "client_receive_private_hand", engine.get_player_hand(pid))
+
+
+func _broadcast_public_state(event_info: Dictionary) -> void:
+	if not is_lan_mode or not is_host_authority:
+		return
+	if multiplayer == null or not multiplayer.has_multiplayer_peer():
+		return
+	var payload := event_info.duplicate(true)
+	payload["phase"] = _phase
+	payload["last_event_text"] = last_event_text
+	payload["player_statuses"] = player_statuses.duplicate(true)
+	payload["player_profiles"] = player_profiles.duplicate(true)
+	payload["stats"] = get_match_stats()
+	rpc("client_receive_public_state", engine.get_public_state(), payload)
+
+
+func _reset_match_stats() -> void:
+	_stats = {
+		"bluffs_caught": 0,
+		"successful_bluffs": 0,
+		"false_bluff_calls": 0,
+		"turns_played": 0,
+	}
+	_last_play_secret_bluff = false
 
 
 func _did_last_play_bluff() -> bool:
