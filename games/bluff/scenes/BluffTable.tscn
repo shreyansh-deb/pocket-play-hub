@@ -1,0 +1,344 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://games/bluff/scenes/BluffTable.gd" id="1_bt"]
+
+[node name="BluffTable" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_bt")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.055, 0.255, 0.176, 1)
+
+[node name="SafeMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 14
+
+[node name="RootVBox" type="VBoxContainer" parent="SafeMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TopBarPanel" type="PanelContainer" parent="SafeMargin/RootVBox"]
+layout_mode = 2
+
+[node name="TopBarMargin" type="MarginContainer" parent="SafeMargin/RootVBox/TopBarPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="TopBarHBox" type="HBoxContainer" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MatchInfoLabel" type="Label" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+text = "Bluff  •  Indian Free-Rank  •  1 Deck"
+
+[node name="ThemeButton" type="Button" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
+custom_minimum_size = Vector2(165, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Theme: Felt"
+
+[node name="MuteButton" type="Button" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
+custom_minimum_size = Vector2(118, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "SFX: On"
+
+[node name="HubButton" type="Button" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
+custom_minimum_size = Vector2(96, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Hub"
+
+[node name="OpponentStripHBox" type="HBoxContainer" parent="SafeMargin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="CenterTablePanel" type="PanelContainer" parent="SafeMargin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CenterMargin" type="MarginContainer" parent="SafeMargin/RootVBox/CenterTablePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 12
+
+[node name="CenterHBox" type="HBoxContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin"]
+layout_mode = 2
+theme_override_constants/separation = 22
+alignment = 1
+
+[node name="PileSection" type="HBoxContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="PileStackControl" type="Control" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection"]
+custom_minimum_size = Vector2(96, 114)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="PileCountersVBox" type="VBoxContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="RankPillPanel" type="PanelContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection/PileCountersVBox"]
+layout_mode = 2
+
+[node name="RankPillMargin" type="MarginContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection/PileCountersVBox/RankPillPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 6
+
+[node name="DeclaredRankLabel" type="Label" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection/PileCountersVBox/RankPillPanel/RankPillMargin"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "FREE LEAD"
+horizontal_alignment = 1
+
+[node name="PileCountsRow" type="HBoxContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection/PileCountersVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PileCountLabel" type="Label" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection/PileCountersVBox/PileCountsRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Pile: 0"
+
+[node name="DiscardCountLabel" type="Label" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection/PileCountersVBox/PileCountsRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Discard: 0"
+
+[node name="EventLabel" type="Label" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/PileSection/PileCountersVBox"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Your lead — select cards below."
+autowrap_mode = 3
+
+[node name="RevealStripPanel" type="PanelContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="RevealMargin" type="MarginContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/RevealStripPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="RevealVBox" type="VBoxContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/RevealStripPanel/RevealMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RevealBannerLabel" type="Label" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/RevealStripPanel/RevealMargin/RevealVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "CAUGHT LYING!"
+horizontal_alignment = 1
+
+[node name="RevealCardsHBox" type="HBoxContainer" parent="SafeMargin/RootVBox/CenterTablePanel/CenterMargin/CenterHBox/RevealStripPanel/RevealMargin/RevealVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="RankPickerPanel" type="PanelContainer" parent="SafeMargin/RootVBox"]
+visible = false
+layout_mode = 2
+
+[node name="RankPickerMargin" type="MarginContainer" parent="SafeMargin/RootVBox/RankPickerPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="RankPickerHBox" type="HBoxContainer" parent="SafeMargin/RootVBox/RankPickerPanel/RankPickerMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="BottomHBox" type="HBoxContainer" parent="SafeMargin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HandTrayPanel" type="PanelContainer" parent="SafeMargin/RootVBox/BottomHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="HandTrayMargin" type="MarginContainer" parent="SafeMargin/RootVBox/BottomHBox/HandTrayPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="HandTrayVBox" type="VBoxContainer" parent="SafeMargin/RootVBox/BottomHBox/HandTrayPanel/HandTrayMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HandHeaderHBox" type="HBoxContainer" parent="SafeMargin/RootVBox/BottomHBox/HandTrayPanel/HandTrayMargin/HandTrayVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HandCountLabel" type="Label" parent="SafeMargin/RootVBox/BottomHBox/HandTrayPanel/HandTrayMargin/HandTrayVBox/HandHeaderHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Your Hand (13)"
+
+[node name="ClearSelectionButton" type="Button" parent="SafeMargin/RootVBox/BottomHBox/HandTrayPanel/HandTrayMargin/HandTrayVBox/HandHeaderHBox"]
+visible = false
+custom_minimum_size = Vector2(92, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Clear"
+
+[node name="SortButton" type="Button" parent="SafeMargin/RootVBox/BottomHBox/HandTrayPanel/HandTrayMargin/HandTrayVBox/HandHeaderHBox"]
+custom_minimum_size = Vector2(132, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Sort: Rank"
+
+[node name="HandScroll" type="ScrollContainer" parent="SafeMargin/RootVBox/BottomHBox/HandTrayPanel/HandTrayMargin/HandTrayVBox"]
+custom_minimum_size = Vector2(0, 144)
+layout_mode = 2
+vertical_scroll_mode = 0
+
+[node name="HandHBox" type="HBoxContainer" parent="SafeMargin/RootVBox/BottomHBox/HandTrayPanel/HandTrayMargin/HandTrayVBox/HandScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = -14
+
+[node name="ActionBarPanel" type="PanelContainer" parent="SafeMargin/RootVBox/BottomHBox"]
+custom_minimum_size = Vector2(218, 0)
+layout_mode = 2
+
+[node name="ActionMargin" type="MarginContainer" parent="SafeMargin/RootVBox/BottomHBox/ActionBarPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="ActionVBox" type="VBoxContainer" parent="SafeMargin/RootVBox/BottomHBox/ActionBarPanel/ActionMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="PlayButton" type="Button" parent="SafeMargin/RootVBox/BottomHBox/ActionBarPanel/ActionMargin/ActionVBox"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "PLAY (0)"
+
+[node name="PassButton" type="Button" parent="SafeMargin/RootVBox/BottomHBox/ActionBarPanel/ActionMargin/ActionVBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "PASS"
+
+[node name="CallBluffButton" type="Button" parent="SafeMargin/RootVBox/BottomHBox/ActionBarPanel/ActionMargin/ActionVBox"]
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "CALL BLUFF"
+
+[node name="MatchOverOverlay" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.74)
+
+[node name="Center" type="CenterContainer" parent="MatchOverOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ModalPanel" type="PanelContainer" parent="MatchOverOverlay/Center"]
+custom_minimum_size = Vector2(520, 340)
+layout_mode = 2
+
+[node name="ModalMargin" type="MarginContainer" parent="MatchOverOverlay/Center/ModalPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 24
+
+[node name="ModalVBox" type="VBoxContainer" parent="MatchOverOverlay/Center/ModalPanel/ModalMargin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="WinnerLabel" type="Label" parent="MatchOverOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "You Win!"
+horizontal_alignment = 1
+
+[node name="StatsLabel" type="Label" parent="MatchOverOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Bluffs Caught: 0"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="ButtonsRow" type="HBoxContainer" parent="MatchOverOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="RematchButton" type="Button" parent="MatchOverOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ButtonsRow"]
+custom_minimum_size = Vector2(180, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Rematch"
+
+[node name="BackToHubButton" type="Button" parent="MatchOverOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ButtonsRow"]
+custom_minimum_size = Vector2(180, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Back to Hub"

@@ -25,10 +25,10 @@ func _register_default_cartridges() -> void:
 		"title": "Bluff",
 		"tagline": "Classic social deception card game — Indian Free-Rank, Sequential A-K, or Custom rules.",
 		"min_players": 2,
-		"max_players": 8,
-		"entry_scene": "res://games/bluff/scenes/BluffTablePlaceholder.tscn",
-		"badge": "CARD • PHASE 1 ENGINE READY",
-		"is_playable_phase": false,
+		"max_players": 4,
+		"entry_scene": "res://games/bluff/scenes/BluffTable.tscn",
+		"badge": "CARD • PLAYABLE OFFLINE",
+		"is_playable_phase": true,
 	})
 
 

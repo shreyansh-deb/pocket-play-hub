@@ -14,6 +14,7 @@ var local_player_id: int = 1
 var is_host: bool = true
 var room_code: String = ""
 var last_status_message: String = ""
+var pending_match_config: Dictionary = {}
 
 
 func _ready() -> void:
@@ -69,12 +70,13 @@ func prepare_online_room(code: String = "") -> Dictionary:
 
 
 func request_match_start(game_id: String, match_config: Dictionary) -> Dictionary:
+	pending_match_config = match_config.duplicate(true)
 	var info := {
 		"game_id": game_id,
 		"session_mode": session_mode,
 		"players": players.duplicate(true),
-		"match_config": match_config.duplicate(true),
-		"phase_ready": false,
+		"match_config": pending_match_config.duplicate(true),
+		"phase_ready": game_id == "bluff" and session_mode == SessionMode.OFFLINE_BOTS,
 	}
 	match_started.emit(info)
 	return info

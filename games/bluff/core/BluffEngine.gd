@@ -216,8 +216,6 @@ func pass_turn(player_id: int) -> Dictionary:
 		last_play.clear()
 		passes_since_last_play.clear()
 		current_declared_rank = 0
-		if config.uses_sequential_ranks():
-			sequential_next_rank = 1
 		current_turn_index = player_order.find(last_player_id)
 		round_number += 1
 		return {
@@ -274,8 +272,6 @@ func call_bluff(caller_id: int) -> Dictionary:
 	last_play.clear()
 	passes_since_last_play.clear()
 	current_declared_rank = 0
-	if config.uses_sequential_ranks():
-		sequential_next_rank = 1
 
 	turn_number += 1
 	round_number += 1

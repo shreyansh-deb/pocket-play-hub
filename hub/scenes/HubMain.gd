@@ -27,6 +27,10 @@ const BluffConfigScript := preload("res://games/bluff/core/BluffConfig.gd")
 @onready var _deck_minus_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox/DeckMinusButton
 @onready var _deck_value_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox/DeckValueLabel
 @onready var _deck_plus_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/DeckBox/DeckStepperHBox/DeckPlusButton
+@onready var _players_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersLabel
+@onready var _players_2_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox/Players2Button
+@onready var _players_3_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox/Players3Button
+@onready var _players_4_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/MatchOptionsPanel/OptionsMargin/OptionsHBox/PlayersBox/PlayersHBox/Players4Button
 
 @onready var _mode_section_label: Label = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeSectionLabel
 @onready var _bots_btn: Button = $SafeMargin/MainVBox/ContentHBox/LobbyPanel/LobbyMargin/LobbyVBox/ModeButtonsHBox/BotsButton
@@ -47,12 +51,19 @@ const BluffConfigScript := preload("res://games/bluff/core/BluffConfig.gd")
 var _selected_game_id: String = "bluff"
 var _selected_preset: int = BluffConfigScript.RulePreset.INDIAN_FREE_RANK
 var _deck_count: int = 1
+var _player_count: int = 4
+var _player_count_buttons: Dictionary = {}
 var _table_swatch_buttons: Dictionary = {}
 var _card_preview_buttons: Dictionary = {}
 var _cartridge_buttons: Dictionary = {}
 
 
 func _ready() -> void:
+	_player_count_buttons = {
+		2: _players_2_btn,
+		3: _players_3_btn,
+		4: _players_4_btn,
+	}
 	_setup_rule_presets()
 	_connect_signals()
 	_rebuild_cartridge_list()
@@ -105,6 +116,14 @@ func _connect_signals() -> void:
 		_deck_count = mini(4, _deck_count + 1)
 		_update_deck_display()
 	)
+	for cnt in _player_count_buttons.keys():
+		var count_val := int(cnt)
+		var btn: Button = _player_count_buttons[cnt]
+		btn.pressed.connect(func() -> void:
+			_player_count = count_val
+			_apply_theme()
+			_show_toast("Match size set to %d players (1 You + %d Bots)." % [_player_count, _player_count - 1])
+		)
 
 	_bots_btn.pressed.connect(_on_play_bots_pressed)
 	_lan_btn.pressed.connect(_on_lan_pressed)
@@ -164,14 +183,21 @@ func _build_current_match_config() -> Dictionary:
 		"rule_preset": _selected_preset,
 		"rule_preset_name": BluffConfigScript.preset_label(_selected_preset),
 		"deck_count": _deck_count,
+		"player_count": _player_count,
 	}
 
 
 func _on_play_bots_pressed() -> void:
-	var res := NetworkManager.configure_offline_bots(3)
+	NetworkManager.configure_offline_bots(_player_count - 1)
 	NetworkManager.request_match_start(_selected_game_id, _build_current_match_config())
-	_show_toast("%s • Preset: %s (%d decks)" % [
-		str(res["message"]),
+	var meta := GameRegistry.get_game(_selected_game_id)
+	var entry_scene := str(meta.get("entry_scene", ""))
+	if bool(meta.get("is_playable_phase", false)) and not entry_scene.is_empty():
+		get_tree().change_scene_to_file(entry_scene)
+		return
+	_show_toast("Launching %s (%d players, %s, %d decks)..." % [
+		str(meta.get("title", _selected_game_id)),
+		_player_count,
 		BluffConfigScript.preset_label(_selected_preset),
 		_deck_count,
 	])
@@ -357,7 +383,7 @@ func _apply_theme() -> void:
 
 	for lbl in [_app_title, _selected_title, _deck_value_label, _modal_title]:
 		lbl.add_theme_color_override("font_color", tt["text_primary"])
-	for lbl in [_subtitle, _selected_desc, _games_section_label, _preset_label, _deck_label, _mode_section_label, _table_section_label, _card_section_label]:
+	for lbl in [_subtitle, _selected_desc, _games_section_label, _preset_label, _deck_label, _players_label, _mode_section_label, _table_section_label, _card_section_label]:
 		lbl.add_theme_color_override("font_color", tt["text_muted"])
 	_theme_indicator.add_theme_color_override("font_color", tt["text_primary"])
 	_selected_badge.add_theme_color_override("font_color", tt["accent"])
@@ -371,6 +397,17 @@ func _apply_theme() -> void:
 	_style_button(_deck_minus_btn, tt["bg_surface"], tt["border"], tt["text_primary"], 10)
 	_style_button(_deck_plus_btn, tt["bg_surface"], tt["border"], tt["text_primary"], 10)
 	_style_button(_rule_preset_option, tt["bg_surface"], tt["border"], tt["text_primary"], 10)
+	for cnt in _player_count_buttons.keys():
+		var btn: Button = _player_count_buttons[cnt]
+		var is_sel: bool = (int(cnt) == _player_count)
+		_style_button(
+			btn,
+			tt["accent"] if is_sel else tt["bg_surface"],
+			tt["accent"] if is_sel else tt["border"],
+			tt["bg_elevated"] if is_sel else tt["text_primary"],
+			10,
+			2 if is_sel else 1
+		)
 
 	for gid in _cartridge_buttons.keys():
 		var btn: Button = _cartridge_buttons[gid]
@@ -406,22 +443,8 @@ func _apply_choice_group_styles(group: Dictionary, active_id: String, tt: Dictio
 
 
 func _style_button(btn: Control, bg: Color, border: Color, text_col: Color, radius: int, border_w: int = 1) -> void:
-	btn.add_theme_stylebox_override("normal", _make_box(bg, border, radius, border_w))
-	btn.add_theme_stylebox_override("hover", _make_box(bg.lightened(0.08), border.lightened(0.1), radius, border_w))
-	btn.add_theme_stylebox_override("pressed", _make_box(bg.darkened(0.10), border, radius, border_w))
-	btn.add_theme_stylebox_override("focus", _make_box(bg, border, radius, maxi(2, border_w)))
-	btn.add_theme_stylebox_override("disabled", _make_box(bg.darkened(0.25), border * Color(1, 1, 1, 0.4), radius, 1))
-	btn.add_theme_color_override("font_color", text_col)
-	btn.add_theme_color_override("font_hover_color", text_col)
-	btn.add_theme_color_override("font_pressed_color", text_col)
-	btn.add_theme_color_override("font_focus_color", text_col)
-	btn.add_theme_color_override("font_disabled_color", text_col * Color(1, 1, 1, 0.45))
+	ThemeManager.style_button(btn, bg, border, text_col, radius, border_w)
 
 
 func _make_box(bg: Color, border: Color, radius: int, border_w: int = 1) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
-	return sb
+	return ThemeManager.make_stylebox(bg, border, radius, border_w)

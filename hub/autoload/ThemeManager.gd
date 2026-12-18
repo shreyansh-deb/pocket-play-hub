@@ -160,3 +160,25 @@ func _find_theme(list: Array[Dictionary], theme_id: String):
 		if item["id"] == theme_id:
 			return item
 	return null
+
+
+func make_stylebox(bg: Color, border: Color, radius: int, border_w: int = 1) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	return sb
+
+
+func style_button(btn: Control, bg: Color, border: Color, text_col: Color, radius: int, border_w: int = 1) -> void:
+	btn.add_theme_stylebox_override("normal", make_stylebox(bg, border, radius, border_w))
+	btn.add_theme_stylebox_override("hover", make_stylebox(bg.lightened(0.08), border.lightened(0.1), radius, border_w))
+	btn.add_theme_stylebox_override("pressed", make_stylebox(bg.darkened(0.10), border, radius, border_w))
+	btn.add_theme_stylebox_override("focus", make_stylebox(bg, border, radius, maxi(2, border_w)))
+	btn.add_theme_stylebox_override("disabled", make_stylebox(bg.darkened(0.30), border * Color(1, 1, 1, 0.35), radius, 1))
+	btn.add_theme_color_override("font_color", text_col)
+	btn.add_theme_color_override("font_hover_color", text_col)
+	btn.add_theme_color_override("font_pressed_color", text_col)
+	btn.add_theme_color_override("font_focus_color", text_col)
+	btn.add_theme_color_override("font_disabled_color", text_col * Color(1, 1, 1, 0.42))
