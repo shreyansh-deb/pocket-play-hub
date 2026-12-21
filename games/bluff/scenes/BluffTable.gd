@@ -94,6 +94,13 @@ const SEAT_AVATAR_COLORS := [
 @onready var _rematch_btn: Button = $MatchOverOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ButtonsRow/RematchButton
 @onready var _back_to_hub_btn: Button = $MatchOverOverlay/Center/ModalPanel/ModalMargin/ModalVBox/ButtonsRow/BackToHubButton
 
+@onready var _leave_overlay: ColorRect = $LeaveMatchOverlay
+@onready var _leave_panel: PanelContainer = $LeaveMatchOverlay/Center/LeaveMatchPanel
+@onready var _leave_title_label: Label = $LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox/LeaveTitleLabel
+@onready var _leave_desc_label: Label = $LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox/LeaveDescLabel
+@onready var _stay_btn: Button = $LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox/LeaveButtonsRow/StayButton
+@onready var _confirm_leave_btn: Button = $LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox/LeaveButtonsRow/ConfirmLeaveButton
+
 var _controller: BluffMatchController = null
 var _sfx: BluffSfx = null
 
@@ -180,12 +187,27 @@ func _ready() -> void:
 	_apply_theme(false)
 	_sync_fps_visibility()
 	_update_mute_label()
+	if get_tree() != null:
+		get_tree().set_quit_on_go_back(false)
 	_start_new_match()
 
 
 func _exit_tree() -> void:
+	if get_tree() != null:
+		get_tree().set_quit_on_go_back(true)
 	_kill_reveal_flip_tweens()
 	_destroy_flight_proxies()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back_action()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_handle_back_action()
 
 
 func _refresh_safe_area() -> void:
@@ -213,6 +235,8 @@ func _apply_fonts() -> void:
 		_winner_label.add_theme_font_override("font", bold)
 		_reveal_banner_label.add_theme_font_override("font", bold)
 		_rank_title_label.add_theme_font_override("font", bold)
+		_leave_title_label.add_theme_font_override("font", bold)
+		_confirm_leave_btn.add_theme_font_override("font", bold)
 	if semi != null:
 		_match_info_label.add_theme_font_override("font", semi)
 		_declared_prefix_label.add_theme_font_override("font", semi)
@@ -220,18 +244,20 @@ func _apply_fonts() -> void:
 		_hand_count_label.add_theme_font_override("font", semi)
 		_pass_btn.add_theme_font_override("font", semi)
 		_event_label.add_theme_font_override("font", semi)
+		_stay_btn.add_theme_font_override("font", semi)
 
 
 func _wire_signals() -> void:
 	for btn in [
 		_theme_btn, _mute_btn, _hub_btn, _sort_btn, _clear_sel_btn,
-		_play_btn, _pass_btn, _call_bluff_btn, _rematch_btn, _back_to_hub_btn, _rank_cancel_btn
+		_play_btn, _pass_btn, _call_bluff_btn, _rematch_btn, _back_to_hub_btn, _rank_cancel_btn,
+		_stay_btn, _confirm_leave_btn
 	]:
 		Motion.attach_button_feedback(btn)
 
 	_theme_btn.pressed.connect(_on_cycle_theme)
 	_mute_btn.pressed.connect(_on_toggle_mute)
-	_hub_btn.pressed.connect(_on_back_to_hub)
+	_hub_btn.pressed.connect(_on_exit_requested)
 	_sort_btn.pressed.connect(_on_toggle_sort)
 	_clear_sel_btn.pressed.connect(_on_clear_selection)
 
@@ -240,6 +266,9 @@ func _wire_signals() -> void:
 	_call_bluff_btn.pressed.connect(_on_call_bluff_pressed)
 	_rank_cancel_btn.pressed.connect(_collapse_rank_picker)
 	_rank_picker_anchor.gui_input.connect(_on_rank_picker_backdrop_input)
+	_leave_overlay.gui_input.connect(_on_leave_overlay_backdrop_input)
+	_stay_btn.pressed.connect(_close_leave_modal)
+	_confirm_leave_btn.pressed.connect(_on_back_to_hub)
 	_hand_scroll.resized.connect(func() -> void: _layout_hand_cards(false))
 
 	_rematch_btn.pressed.connect(_on_rematch_pressed)
@@ -274,6 +303,7 @@ func _start_new_match() -> void:
 	_was_bluff_reveal = false
 	_last_hand_order_ids.clear()
 	_match_over_overlay.visible = false
+	_leave_overlay.visible = false
 	_reveal_backdrop_overlay.visible = false
 	_reveal_modal_container.visible = false
 	_center_focal_vbox.visible = true
@@ -623,6 +653,14 @@ func _apply_theme(animate: bool) -> void:
 	_stats_label.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
 	ThemeManager.style_button(_rematch_btn, accent, border_violet, on_accent, 999, 1, 10)
 	ThemeManager.style_button(_back_to_hub_btn, elevated, border_elev, text_col, 999, 1, 4)
+
+	_leave_overlay.color = Color(0.0, 0.0, 0.0, 0.64)
+	ThemeManager.morph_panel_style(_leave_panel, solid_modal, border_elev, 22, 1, 22, Vector2(0, 8), animate, 0.22)
+	_leave_title_label.add_theme_color_override("font_color", text_col)
+	_leave_desc_label.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
+	ThemeManager.style_button(_stay_btn, elevated, border_elev, text_col, 999, 1, 2)
+	var crimson_leave: Color = tt.get("crimson", coral).lerp(surface, 0.08)
+	ThemeManager.style_button(_confirm_leave_btn, crimson_leave, Color(coral.r, coral.g, coral.b, 0.55), on_coral, 999, 1, 6)
 	if _table_toast_banner != null:
 		_table_toast_banner.refresh_theme()
 	if _controller != null:
@@ -694,11 +732,16 @@ func _apply_button_hierarchy_style(tt: Dictionary) -> void:
 	var bluff_focus := ThemeManager.make_stylebox(bluff_base, focus_ring_col, 999, 2, 6, Vector2(0, 2))
 	_set_button_styleboxes(_call_bluff_btn, bluff_norm, bluff_hover, bluff_press, bluff_focus, dis_sb, on_coral, text_dis)
 
-	# PASS (Secondary — neutral elevated surface with crisp readable text when allowed)
-	var pass_norm := ThemeManager.make_stylebox(elevated, border_elev, 999, 1, 4, Vector2(0, 2))
-	var pass_hover := ThemeManager.make_stylebox(hover_bg, border_violet, 999, 1, 5, Vector2(0, 2))
-	var pass_press := ThemeManager.make_stylebox(hover_bg.darkened(0.08), border_elev, 999, 1, 2, Vector2(0, 1))
-	var pass_focus := ThemeManager.make_stylebox(hover_bg, accent, 999, 2, 4, Vector2(0, 2))
+	# PASS (Secondary — crisp elevated surface with clear border & shadow contrast, especially on Warm Light)
+	var pass_bg: Color = surface if is_light else elevated
+	var pass_border: Color = Color(text_col.r, text_col.g, text_col.b, 0.34) if is_light else border_elev
+	var pass_hov_bg: Color = Color(0.95, 0.96, 0.99, 1.0) if is_light else hover_bg
+	var pass_press_bg: Color = tt.get("bg_elevated", elevated) if is_light else hover_bg.darkened(0.08)
+	var pass_shadow := 5 if is_light else 4
+	var pass_norm := ThemeManager.make_stylebox(pass_bg, pass_border, 999, 1, pass_shadow, Vector2(0, 2))
+	var pass_hover := ThemeManager.make_stylebox(pass_hov_bg, border_violet, 999, 1, pass_shadow + 1, Vector2(0, 2))
+	var pass_press := ThemeManager.make_stylebox(pass_press_bg, pass_border, 999, 1, 2, Vector2(0, 1))
+	var pass_focus := ThemeManager.make_stylebox(pass_hov_bg, accent, 999, 2, pass_shadow, Vector2(0, 2))
 	_set_button_styleboxes(_pass_btn, pass_norm, pass_hover, pass_press, pass_focus, dis_sb, text_col, text_dis)
 
 
@@ -1885,6 +1928,49 @@ func _on_rematch_pressed() -> void:
 			NetworkManager.return_to_lobby()
 	else:
 		_start_new_match()
+
+
+func _handle_back_action() -> void:
+	if _leave_overlay != null and _leave_overlay.visible:
+		_close_leave_modal()
+		return
+	if _rank_picker_anchor != null and _rank_picker_anchor.visible:
+		_collapse_rank_picker()
+		return
+	_on_exit_requested()
+
+
+func _on_exit_requested() -> void:
+	var pub := _controller.get_public_state() if _controller != null else {}
+	if _match_over_overlay.visible or bool(pub.get("is_finished", false)):
+		_on_back_to_hub()
+		return
+	_open_leave_modal()
+
+
+func _open_leave_modal() -> void:
+	_leave_title_label.text = "Leave match?"
+	if _controller != null and _controller.is_lan_mode:
+		if NetworkManager.is_host:
+			_leave_desc_label.text = "Leaving will close the room for all connected players."
+		else:
+			_leave_desc_label.text = "A bot will take over your seat in this match."
+	else:
+		_leave_desc_label.text = "Your current game progress will be lost."
+	Motion.open_modal(_leave_overlay, _leave_panel, Motion.DUR_MODAL_ENTER)
+	_sfx.play_sfx("select", 8)
+
+
+func _close_leave_modal() -> void:
+	if _leave_overlay != null and _leave_overlay.visible:
+		Motion.close_modal(_leave_overlay, _leave_panel, Callable(), Motion.DUR_MODAL_EXIT)
+		_sfx.play_sfx("select", 6)
+
+
+func _on_leave_overlay_backdrop_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if not _leave_panel.get_global_rect().has_point(event.global_position):
+			_close_leave_modal()
 
 
 func _on_back_to_hub() -> void:

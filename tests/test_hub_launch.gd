@@ -353,7 +353,27 @@ func _verify_bluff_table_active() -> bool:
 	_assert((table.get("_active_flight_proxies") as Array).is_empty(), "Active flight proxies empty after cleanup")
 	_assert((table.get("_flight_proxy_pool") as Array).is_empty(), "Flight proxy pool empty after destroy")
 
-	# Pass 5: Live switch to Warm Light updates Declared/Free Lead label contrast
+	# Pass 5.1: Mid-game Exit & Android Back opens LeaveMatchModal; Stay dismisses cleanly
+	var leave_ov := table.get_node_or_null("LeaveMatchOverlay") as ColorRect
+	var hub_top_btn := table.get_node_or_null("SafeMargin/StageRoot/TopBarHBox/ControlsClusterPill/ControlsMargin/ControlsHBox/HubButton") as Button
+	var stay_btn := table.get_node_or_null("LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox/LeaveButtonsRow/StayButton") as Button
+	_assert(leave_ov != null and hub_top_btn != null and stay_btn != null, "LeaveMatchOverlay, HubButton, and StayButton exist")
+	if leave_ov != null and hub_top_btn != null and stay_btn != null:
+		_assert(not leave_ov.visible, "LeaveMatchOverlay starts hidden")
+		hub_top_btn.pressed.emit()
+		_assert(leave_ov.visible and current_scene == table, "Tapping Exit mid-match opens LeaveMatchModal without unloading BluffTable")
+		var leave_desc := table.get_node_or_null("LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox/LeaveDescLabel") as Label
+		_assert(leave_desc != null and leave_desc.text == "Your current game progress will be lost.", "Solo LeaveMatchModal shows exact subtitle")
+		var motion_m := root.get_node_or_null("Motion")
+		var prev_rm := bool(motion_m.get("reduced_motion")) if motion_m != null else false
+		if motion_m != null:
+			motion_m.call("set_reduced_motion", true)
+		stay_btn.pressed.emit()
+		_assert(not leave_ov.visible, "Tapping Stay dismisses LeaveMatchModal cleanly")
+		if motion_m != null:
+			motion_m.call("set_reduced_motion", prev_rm)
+
+	# Pass 5: Live switch to Warm Light updates Declared/Free Lead label contrast & strong PASS button contrast
 	var tm_wl := root.get_node_or_null("ThemeManager")
 	var orig_t := str(tm_wl.get("current_table_theme_id"))
 	tm_wl.call("set_table_theme", "warm_light")
@@ -361,6 +381,10 @@ func _verify_bluff_table_active() -> bool:
 	var decl_lbl := table.get_node_or_null("SafeMargin/StageRoot/CenterFocalVBox/ClaimBannerPill/ClaimMargin/ClaimHBox/DeclaredGroupHBox/DeclaredRankLabel") as Label
 	var wl_tt: Dictionary = tm_wl.call("get_table_theme")
 	_assert(decl_lbl != null and absf(decl_lbl.get_theme_color("font_color").get_luminance() - (wl_tt["bg_surface"] as Color).get_luminance()) >= 0.50, "Warm Light Free Lead text maintains high contrast on white pill")
+	if psb != null:
+		var pass_norm := psb.get_theme_stylebox("normal") as StyleBoxFlat
+		var pass_dis := psb.get_theme_stylebox("disabled") as StyleBoxFlat
+		_assert(pass_norm != null and pass_dis != null and not pass_norm.bg_color.is_equal_approx(pass_dis.bg_color) and pass_norm.border_color.a >= 0.30, "Warm Light enabled PASS stands apart from disabled state")
 	tm_wl.call("set_table_theme", orig_t)
 	table.call("_apply_theme", false)
 

@@ -522,3 +522,68 @@ custom_minimum_size = Vector2(180, 48)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Exit"
+
+[node name="LeaveMatchOverlay" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.64)
+
+[node name="Center" type="CenterContainer" parent="LeaveMatchOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="LeaveMatchPanel" type="PanelContainer" parent="LeaveMatchOverlay/Center"]
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+
+[node name="LeaveMargin" type="MarginContainer" parent="LeaveMatchOverlay/Center/LeaveMatchPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="LeaveVBox" type="VBoxContainer" parent="LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="LeaveTitleLabel" type="Label" parent="LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Leave match?"
+horizontal_alignment = 1
+
+[node name="LeaveDescLabel" type="Label" parent="LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Your current game progress will be lost."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="LeaveButtonsRow" type="HBoxContainer" parent="LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StayButton" type="Button" parent="LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox/LeaveButtonsRow"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Stay"
+
+[node name="ConfirmLeaveButton" type="Button" parent="LeaveMatchOverlay/Center/LeaveMatchPanel/LeaveMargin/LeaveVBox/LeaveButtonsRow"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Leave Match"

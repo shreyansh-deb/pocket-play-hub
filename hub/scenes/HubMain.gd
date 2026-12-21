@@ -129,6 +129,8 @@ func _ready() -> void:
 	_apply_fonts()
 	_refresh_safe_area()
 	get_tree().root.size_changed.connect(_refresh_safe_area)
+	if _floating_toast_pill != null:
+		_floating_toast_pill.set_compact(true)
 
 	_populate_game_switcher()
 	_populate_setup_pills()
