@@ -14,6 +14,7 @@ config/icon="res://icon.png"
 
 GameRegistry="*res://hub/autoload/GameRegistry.gd"
 ThemeManager="*res://hub/autoload/ThemeManager.gd"
+Motion="*res://hub/autoload/Motion.gd"
 NetworkManager="*res://hub/autoload/NetworkManager.gd"
 
 [display]

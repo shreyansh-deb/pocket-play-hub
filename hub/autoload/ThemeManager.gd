@@ -23,111 +23,171 @@ const TABLE_THEMES: Array[Dictionary] = [
 		"id": "oled_obsidian",
 		"name": "OLED Obsidian",
 		"is_light": false,
-		"rail_color": Color(0.000, 0.000, 0.000, 1.0), # #000000 pure OLED rail
-		"trim_color": Color(0.247, 0.282, 0.443, 1.0), # subtle cool-indigo hairline
-		"bg_primary": Color(0.043, 0.051, 0.075, 1.0), # outer table edge
-		"bg_spotlight": Color(0.067, 0.075, 0.106, 1.0), # #11131B charcoal-velvet center
-		"bg_surface": Color(0.075, 0.086, 0.125, 1.0), # #131620 cards
-		"bg_elevated": Color(0.114, 0.129, 0.188, 1.0), # #1D2130 pills
-		"bg_pill": Color(0.114, 0.129, 0.188, 1.0),
-		"border": Color(0.424, 0.486, 1.000, 0.28),
-		"accent": Color(0.424, 0.486, 1.000, 1.0), # #6C7CFF
-		"text_on_accent": Color(1.000, 1.000, 1.000, 1.0), # #FFFFFF
-		"accent_soft": Color(0.706, 0.722, 1.000, 1.0), # #B4B8FF
-		"text_on_accent_soft": Color(0.067, 0.075, 0.133, 1.0),
-		"coral": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
-		"text_on_coral": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
-		"text_primary": Color(0.965, 0.969, 0.984, 1.0),
-		"text_muted": Color(0.557, 0.584, 0.678, 1.0), # #8E95AD
-		"shadow": Color(0.000, 0.000, 0.000, 0.56),
+		"rail_color": Color(5.0 / 255.0, 6.0 / 255.0, 11.0 / 255.0, 1.0), # #05060B deeper outer frame
+		"trim_color": Color(116.0 / 255.0, 123.0 / 255.0, 255.0 / 255.0, 0.28), # restrained violet hairline trim
+		"bg_primary": Color(9.0 / 255.0, 11.0 / 255.0, 18.0 / 255.0, 1.0), # #090B12 Main background
+		"bg_secondary": Color(14.0 / 255.0, 18.0 / 255.0, 32.0 / 255.0, 1.0), # #0E1220 Secondary background
+		"bg_spotlight": Color(14.0 / 255.0, 18.0 / 255.0, 32.0 / 255.0, 1.0), # #0E1220 table spotlight alias
+		"bg_surface": Color(20.0 / 255.0, 24.0 / 255.0, 39.0 / 255.0, 1.0), # #141827 Primary surface
+		"bg_elevated": Color(26.0 / 255.0, 32.0 / 255.0, 49.0 / 255.0, 1.0), # #1A2031 Elevated surface
+		"bg_pill": Color(26.0 / 255.0, 32.0 / 255.0, 49.0 / 255.0, 1.0), # #1A2031 Pill alias
+		"bg_hover": Color(32.0 / 255.0, 38.0 / 255.0, 58.0 / 255.0, 1.0), # #20263A Hover / active-press surface
+		"border": Color(1.0, 1.0, 1.0, 0.07), # Standard subtle border
+		"border_elevated": Color(1.0, 1.0, 1.0, 0.12), # Elevated border
+		"border_violet": Color(116.0 / 255.0, 123.0 / 255.0, 255.0 / 255.0, 0.45), # Violet accent border
+		"border_cyan": Color(23.0 / 255.0, 200.0 / 255.0, 232.0 / 255.0, 0.40), # Cyan accent border
+		"accent": Color(116.0 / 255.0, 123.0 / 255.0, 255.0 / 255.0, 1.0), # #747BFF Violet primary
+		"accent_deep": Color(98.0 / 255.0, 91.0 / 255.0, 238.0 / 255.0, 1.0), # #625BEE Deep Violet
+		"text_on_accent": Color(1.0, 1.0, 1.0, 1.0), # #FFFFFF
+		"accent_soft": Color(23.0 / 255.0, 200.0 / 255.0, 232.0 / 255.0, 1.0), # #17C8E8 Cyan alias
+		"cyan": Color(23.0 / 255.0, 200.0 / 255.0, 232.0 / 255.0, 1.0), # #17C8E8 Cyan secondary interactive
+		"text_on_accent_soft": Color(9.0 / 255.0, 11.0 / 255.0, 18.0 / 255.0, 1.0),
+		"coral": Color(255.0 / 255.0, 56.0 / 255.0, 103.0 / 255.0, 1.0), # #FF3867 Crimson danger / bluff
+		"crimson": Color(255.0 / 255.0, 56.0 / 255.0, 103.0 / 255.0, 1.0), # #FF3867
+		"danger": Color(255.0 / 255.0, 56.0 / 255.0, 103.0 / 255.0, 1.0), # #FF3867
+		"text_on_coral": Color(1.0, 1.0, 1.0, 1.0), # #FFFFFF high-contrast ink on crimson
+		"success": Color(55.0 / 255.0, 217.0 / 255.0, 154.0 / 255.0, 1.0), # #37D99A Success Green
+		"text_primary": Color(232.0 / 255.0, 236.0 / 255.0, 245.0 / 255.0, 1.0), # #E8ECF5 Primary text
+		"text_secondary": Color(146.0 / 255.0, 154.0 / 255.0, 175.0 / 255.0, 1.0), # #929AAF Secondary text
+		"text_muted": Color(98.0 / 255.0, 109.0 / 255.0, 131.0 / 255.0, 1.0), # #626D83 Muted text
+		"text_disabled": Color(70.0 / 255.0, 79.0 / 255.0, 98.0 / 255.0, 1.0), # #464F62 Disabled text
+		"shadow": Color(0.000, 0.000, 0.000, 0.45),
 	},
 	{
 		"id": "classic_felt",
 		"name": "Classic Felt",
 		"is_light": false,
-		"rail_color": Color(0.137, 0.082, 0.055, 1.0), # #23150E dark walnut-brown rail
-		"trim_color": Color(0.831, 0.686, 0.216, 1.0), # #D4AF37 warm brass-gold trim
-		"bg_primary": Color(0.039, 0.133, 0.098, 1.0), # casino emerald edge
-		"bg_spotlight": Color(0.075, 0.243, 0.176, 1.0), # warm spotlight emerald felt
-		"bg_surface": Color(0.071, 0.176, 0.137, 1.0), # #122D23
-		"bg_elevated": Color(0.106, 0.239, 0.192, 1.0), # #1B3D31
+		"rail_color": Color(0.118, 0.071, 0.047, 1.0),
+		"trim_color": Color(0.831, 0.686, 0.216, 0.70),
+		"bg_primary": Color(0.039, 0.133, 0.098, 1.0),
+		"bg_secondary": Color(0.055, 0.176, 0.129, 1.0),
+		"bg_spotlight": Color(0.075, 0.235, 0.172, 1.0),
+		"bg_surface": Color(0.071, 0.176, 0.137, 1.0),
+		"bg_elevated": Color(0.106, 0.239, 0.192, 1.0),
 		"bg_pill": Color(0.106, 0.239, 0.192, 1.0),
-		"border": Color(0.831, 0.686, 0.216, 0.32),
-		"accent": Color(0.204, 0.827, 0.600, 1.0), # #34D399
-		"text_on_accent": Color(0.024, 0.125, 0.086, 1.0), # #062016
+		"bg_hover": Color(0.141, 0.298, 0.239, 1.0),
+		"border": Color(1.000, 1.000, 1.000, 0.08),
+		"border_elevated": Color(1.000, 1.000, 1.000, 0.14),
+		"border_violet": Color(0.204, 0.827, 0.600, 0.45),
+		"border_cyan": Color(0.090, 0.784, 0.910, 0.40),
+		"accent": Color(0.204, 0.827, 0.600, 1.0),
+		"accent_deep": Color(0.133, 0.678, 0.478, 1.0),
+		"text_on_accent": Color(0.024, 0.125, 0.086, 1.0),
 		"accent_soft": Color(0.831, 0.686, 0.216, 1.0),
+		"cyan": Color(0.090, 0.784, 0.910, 1.0),
 		"text_on_accent_soft": Color(0.090, 0.060, 0.020, 1.0),
-		"coral": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
-		"text_on_coral": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
-		"text_primary": Color(0.957, 0.984, 0.969, 1.0),
-		"text_muted": Color(0.608, 0.784, 0.706, 1.0),
-		"shadow": Color(0.000, 0.025, 0.015, 0.46),
+		"coral": Color(1.000, 0.220, 0.404, 1.0),
+		"crimson": Color(1.000, 0.220, 0.404, 1.0),
+		"danger": Color(1.000, 0.220, 0.404, 1.0),
+		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0),
+		"success": Color(0.216, 0.851, 0.604, 1.0),
+		"text_primary": Color(0.945, 0.976, 0.961, 1.0),
+		"text_secondary": Color(0.663, 0.816, 0.749, 1.0),
+		"text_muted": Color(0.478, 0.635, 0.565, 1.0),
+		"text_disabled": Color(0.322, 0.451, 0.396, 1.0),
+		"shadow": Color(0.000, 0.025, 0.015, 0.44),
 	},
 	{
 		"id": "velvet_crimson",
 		"name": "Velvet Crimson",
 		"is_light": false,
-		"rail_color": Color(0.055, 0.016, 0.027, 1.0), # deep obsidian-wine rail
-		"trim_color": Color(0.851, 0.643, 0.255, 1.0), # #D9A441 warm gold trim
-		"bg_primary": Color(0.102, 0.031, 0.055, 1.0), # outer burgundy
-		"bg_spotlight": Color(0.180, 0.063, 0.102, 1.0), # rich #250D15 velvet burgundy spotlight
-		"bg_surface": Color(0.145, 0.051, 0.082, 1.0), # #250D15
-		"bg_elevated": Color(0.212, 0.086, 0.133, 1.0), # #361622
+		"rail_color": Color(0.055, 0.016, 0.027, 1.0),
+		"trim_color": Color(0.851, 0.643, 0.255, 0.65),
+		"bg_primary": Color(0.094, 0.027, 0.051, 1.0),
+		"bg_secondary": Color(0.129, 0.043, 0.075, 1.0),
+		"bg_spotlight": Color(0.169, 0.059, 0.098, 1.0),
+		"bg_surface": Color(0.145, 0.051, 0.082, 1.0),
+		"bg_elevated": Color(0.212, 0.086, 0.133, 1.0),
 		"bg_pill": Color(0.212, 0.086, 0.133, 1.0),
-		"border": Color(0.851, 0.643, 0.255, 0.30),
-		"accent": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
-		"text_on_accent": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
+		"bg_hover": Color(0.271, 0.114, 0.173, 1.0),
+		"border": Color(1.000, 1.000, 1.000, 0.08),
+		"border_elevated": Color(1.000, 1.000, 1.000, 0.14),
+		"border_violet": Color(1.000, 0.361, 0.467, 0.45),
+		"border_cyan": Color(0.090, 0.784, 0.910, 0.40),
+		"accent": Color(1.000, 0.361, 0.467, 1.0),
+		"accent_deep": Color(0.882, 0.200, 0.349, 1.0),
+		"text_on_accent": Color(0.102, 0.024, 0.043, 1.0),
 		"accent_soft": Color(1.000, 0.580, 0.651, 1.0),
+		"cyan": Color(0.090, 0.784, 0.910, 1.0),
 		"text_on_accent_soft": Color(0.102, 0.024, 0.043, 1.0),
-		"coral": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
-		"text_on_coral": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
+		"coral": Color(1.000, 0.220, 0.404, 1.0),
+		"crimson": Color(1.000, 0.220, 0.404, 1.0),
+		"danger": Color(1.000, 0.220, 0.404, 1.0),
+		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0),
+		"success": Color(0.216, 0.851, 0.604, 1.0),
 		"text_primary": Color(0.992, 0.949, 0.957, 1.0),
-		"text_muted": Color(0.812, 0.627, 0.675, 1.0),
-		"shadow": Color(0.035, 0.004, 0.016, 0.52),
+		"text_secondary": Color(0.835, 0.667, 0.710, 1.0),
+		"text_muted": Color(0.620, 0.451, 0.498, 1.0),
+		"text_disabled": Color(0.455, 0.314, 0.357, 1.0),
+		"shadow": Color(0.035, 0.004, 0.016, 0.48),
 	},
 	{
 		"id": "midnight_orion",
 		"name": "Midnight Orion",
 		"is_light": false,
-		"rail_color": Color(0.020, 0.035, 0.078, 1.0), # deep navy rail
-		"trim_color": Color(0.376, 0.647, 0.980, 1.0), # #60A5FA electric sky-blue rim
-		"bg_primary": Color(0.039, 0.063, 0.133, 1.0), # outer midnight indigo
-		"bg_spotlight": Color(0.075, 0.118, 0.235, 1.0), # #0E172E spotlight
-		"bg_surface": Color(0.075, 0.110, 0.200, 1.0), # #131C33
-		"bg_elevated": Color(0.118, 0.169, 0.290, 1.0), # #1E2B4A
+		"rail_color": Color(0.020, 0.035, 0.078, 1.0),
+		"trim_color": Color(0.376, 0.647, 0.980, 0.45),
+		"bg_primary": Color(0.039, 0.063, 0.133, 1.0),
+		"bg_secondary": Color(0.059, 0.094, 0.188, 1.0),
+		"bg_spotlight": Color(0.075, 0.118, 0.235, 1.0),
+		"bg_surface": Color(0.075, 0.110, 0.200, 1.0),
+		"bg_elevated": Color(0.118, 0.169, 0.290, 1.0),
 		"bg_pill": Color(0.118, 0.169, 0.290, 1.0),
-		"border": Color(0.376, 0.647, 0.980, 0.30),
-		"accent": Color(0.376, 0.647, 0.980, 1.0), # #60A5FA
-		"text_on_accent": Color(0.031, 0.086, 0.161, 1.0), # #081629
-		"accent_soft": Color(0.576, 0.773, 0.992, 1.0),
+		"bg_hover": Color(0.149, 0.212, 0.357, 1.0),
+		"border": Color(1.000, 1.000, 1.000, 0.08),
+		"border_elevated": Color(1.000, 1.000, 1.000, 0.14),
+		"border_violet": Color(0.376, 0.647, 0.980, 0.45),
+		"border_cyan": Color(0.090, 0.784, 0.910, 0.40),
+		"accent": Color(0.376, 0.647, 0.980, 1.0),
+		"accent_deep": Color(0.231, 0.510, 0.965, 1.0),
+		"text_on_accent": Color(0.031, 0.086, 0.161, 1.0),
+		"accent_soft": Color(0.090, 0.784, 0.910, 1.0),
+		"cyan": Color(0.090, 0.784, 0.910, 1.0),
 		"text_on_accent_soft": Color(0.031, 0.086, 0.161, 1.0),
-		"coral": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
-		"text_on_coral": Color(0.102, 0.024, 0.043, 1.0), # #1A060B
-		"text_primary": Color(0.953, 0.969, 1.000, 1.0),
-		"text_muted": Color(0.608, 0.690, 0.847, 1.0),
-		"shadow": Color(0.008, 0.016, 0.055, 0.48),
+		"coral": Color(1.000, 0.220, 0.404, 1.0),
+		"crimson": Color(1.000, 0.220, 0.404, 1.0),
+		"danger": Color(1.000, 0.220, 0.404, 1.0),
+		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0),
+		"success": Color(0.216, 0.851, 0.604, 1.0),
+		"text_primary": Color(0.945, 0.965, 1.000, 1.0),
+		"text_secondary": Color(0.608, 0.690, 0.847, 1.0),
+		"text_muted": Color(0.420, 0.506, 0.667, 1.0),
+		"text_disabled": Color(0.294, 0.365, 0.502, 1.0),
+		"shadow": Color(0.008, 0.016, 0.055, 0.45),
 	},
 	{
 		"id": "warm_light",
 		"name": "Warm Light",
 		"is_light": true,
-		"rail_color": Color(0.886, 0.898, 0.941, 1.0), # #E2E5F0 warm-stone outer rail
-		"trim_color": Color(0.765, 0.784, 0.863, 1.0), # crisp border trim
+		"rail_color": Color(0.886, 0.898, 0.941, 1.0),
+		"trim_color": Color(0.765, 0.784, 0.863, 0.9),
 		"bg_primary": Color(0.953, 0.957, 0.976, 1.0),
-		"bg_spotlight": Color(0.976, 0.980, 0.992, 1.0), # #F6F7FB studio-ivory center
-		"bg_surface": Color(1.000, 1.000, 1.000, 1.0), # #FFFFFF cards
-		"bg_elevated": Color(0.910, 0.918, 0.953, 1.0), # #E8EAF2 pills
+		"bg_secondary": Color(0.929, 0.937, 0.969, 1.0),
+		"bg_spotlight": Color(0.976, 0.980, 0.992, 1.0),
+		"bg_surface": Color(1.000, 1.000, 1.000, 1.0),
+		"bg_elevated": Color(0.910, 0.918, 0.953, 1.0),
 		"bg_pill": Color(0.910, 0.918, 0.953, 1.0),
-		"border": Color(0.263, 0.278, 0.780, 0.20),
-		"accent": Color(0.263, 0.278, 0.780, 1.0), # #4347C7 royal indigo
-		"text_on_accent": Color(1.000, 1.000, 1.000, 1.0), # #FFFFFF
-		"accent_soft": Color(0.388, 0.400, 0.945, 1.0),
+		"bg_hover": Color(0.855, 0.867, 0.922, 1.0),
+		"border": Color(0.094, 0.102, 0.271, 0.09),
+		"border_elevated": Color(0.094, 0.102, 0.271, 0.16),
+		"border_violet": Color(0.384, 0.357, 0.933, 0.45),
+		"border_cyan": Color(0.031, 0.569, 0.698, 0.40),
+		"accent": Color(0.384, 0.357, 0.933, 1.0), # #625BEE Deep Violet
+		"accent_deep": Color(0.263, 0.278, 0.780, 1.0),
+		"text_on_accent": Color(1.000, 1.000, 1.000, 1.0),
+		"accent_soft": Color(0.031, 0.569, 0.698, 1.0),
+		"cyan": Color(0.031, 0.569, 0.698, 1.0),
 		"text_on_accent_soft": Color(1.000, 1.000, 1.000, 1.0),
-		"coral": Color(0.882, 0.114, 0.282, 1.0), # #E11D48
-		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0), # #FFFFFF
-		"text_primary": Color(0.094, 0.102, 0.271, 1.0), # #181A45 deep navy ink
-		"text_muted": Color(0.353, 0.376, 0.502, 1.0),
-		"shadow": Color(0.094, 0.102, 0.271, 0.12),
+		"coral": Color(0.882, 0.114, 0.282, 1.0),
+		"crimson": Color(0.882, 0.114, 0.282, 1.0),
+		"danger": Color(0.882, 0.114, 0.282, 1.0),
+		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0),
+		"success": Color(0.020, 0.588, 0.412, 1.0),
+		"text_primary": Color(0.094, 0.102, 0.271, 1.0),
+		"text_secondary": Color(0.282, 0.306, 0.427, 1.0),
+		"text_muted": Color(0.412, 0.443, 0.561, 1.0),
+		"text_disabled": Color(0.600, 0.627, 0.725, 1.0),
+		"shadow": Color(0.094, 0.102, 0.271, 0.11),
 	},
 ]
 
@@ -136,7 +196,7 @@ const CARD_THEMES: Array[Dictionary] = [
 		"id": "classic_ivory",
 		"name": "Classic Ivory",
 		"card_bg": Color(0.992, 0.984, 0.969, 1.0),
-		"card_border": Color(0.886, 0.867, 0.824, 1.0),
+		"card_border": Color(0.875, 0.855, 0.816, 1.0),
 		"card_text": Color(0.094, 0.102, 0.271, 1.0),
 		"suit_red": Color(0.851, 0.176, 0.275, 1.0),
 		"suit_black": Color(0.094, 0.102, 0.271, 1.0),
@@ -146,24 +206,24 @@ const CARD_THEMES: Array[Dictionary] = [
 	{
 		"id": "obsidian_matte",
 		"name": "Obsidian",
-		"card_bg": Color(0.106, 0.122, 0.165, 1.0), # #1B1F2A
-		"card_border": Color(0.196, 0.220, 0.290, 1.0), # #32384A
-		"card_text": Color(0.945, 0.961, 0.976, 1.0), # #F1F5F9
-		"suit_red": Color(1.000, 0.361, 0.467, 1.0), # #FF5C77
-		"suit_black": Color(0.945, 0.961, 0.976, 1.0), # #F1F5F9
-		"card_back": Color(0.133, 0.153, 0.212, 1.0),
-		"card_back_accent": Color(0.576, 0.773, 0.992, 1.0),
+		"card_bg": Color(0.102, 0.125, 0.192, 1.0), # #1A2031
+		"card_border": Color(1.000, 1.000, 1.000, 0.14),
+		"card_text": Color(0.910, 0.925, 0.961, 1.0), # #E8ECF5
+		"suit_red": Color(1.000, 0.220, 0.404, 1.0), # #FF3867
+		"suit_black": Color(0.910, 0.925, 0.961, 1.0), # #E8ECF5
+		"card_back": Color(0.078, 0.094, 0.153, 1.0), # #141827
+		"card_back_accent": Color(0.090, 0.784, 0.910, 1.0), # #17C8E8
 	},
 	{
 		"id": "high_contrast_neo",
 		"name": "Neo Contrast",
-		"card_bg": Color(0.035, 0.043, 0.078, 1.0),
-		"card_border": Color(0.133, 0.827, 0.933, 1.0),
-		"card_text": Color(0.992, 0.878, 0.278, 1.0),
-		"suit_red": Color(1.000, 0.180, 0.388, 1.0),
-		"suit_black": Color(0.133, 0.827, 0.933, 1.0),
-		"card_back": Color(0.024, 0.031, 0.071, 1.0),
-		"card_back_accent": Color(0.133, 0.827, 0.933, 1.0),
+		"card_bg": Color(0.035, 0.043, 0.071, 1.0), # #090B12
+		"card_border": Color(0.090, 0.784, 0.910, 0.55), # #17C8E8
+		"card_text": Color(0.910, 0.925, 0.961, 1.0), # #E8ECF5
+		"suit_red": Color(1.000, 0.220, 0.404, 1.0), # #FF3867
+		"suit_black": Color(0.090, 0.784, 0.910, 1.0), # #17C8E8
+		"card_back": Color(0.055, 0.071, 0.125, 1.0), # #0E1220
+		"card_back_accent": Color(0.090, 0.784, 0.910, 1.0), # #17C8E8
 	},
 ]
 
@@ -361,8 +421,9 @@ func apply_table_backdrop(
 	bg_rect: ColorRect,
 	animate: bool = true,
 	show_drop_ring: bool = false,
-	drop_ring_center: Vector2 = Vector2(0.5, 0.47),
-	rail_inset: float = 0.036
+	drop_ring_center: Vector2 = Vector2(0.5, 0.44),
+	rail_inset: float = 0.036,
+	drop_ring_radius: float = 0.165
 ) -> void:
 	if bg_rect == null:
 		return
@@ -390,28 +451,34 @@ func apply_table_backdrop(
 	var aspect := bg_rect.size.x / maxf(1.0, bg_rect.size.y) if bg_rect.size.y > 1.0 else (960.0 / 440.0)
 	mat.set_shader_parameter("aspect_ratio", aspect)
 	mat.set_shader_parameter("rail_inset", rail_inset)
-	mat.set_shader_parameter("grain_amount", 0.008 if bool(tt.get("is_light", false)) else 0.014)
+	mat.set_shader_parameter("grain_amount", 0.004 if (show_drop_ring and not bool(tt.get("is_light", false))) else 0.0)
 	mat.set_shader_parameter("show_drop_ring", 1.0 if show_drop_ring else 0.0)
 	mat.set_shader_parameter("drop_ring_center", drop_ring_center)
+	mat.set_shader_parameter("drop_ring_radius", drop_ring_radius)
 
 	var t_rail: Color = tt["rail_color"]
 	var t_trim: Color = tt["trim_color"]
 	var t_edge: Color = tt["bg_primary"]
-	var t_center: Color = tt["bg_spotlight"]
+	var t_center: Color = tt["bg_spotlight"] if show_drop_ring else tt["bg_primary"].lerp(tt["bg_spotlight"], 0.65)
 
 	var c_rail: Variant = mat.get_shader_parameter("rail_color")
 	var c_trim: Variant = mat.get_shader_parameter("trim_color")
 	var c_edge: Variant = mat.get_shader_parameter("felt_edge")
 	var c_center: Variant = mat.get_shader_parameter("felt_center")
 
-	if animate and bg_rect.is_inside_tree() and c_rail is Color and c_trim is Color and c_edge is Color and c_center is Color:
+	var motion := get_node_or_null("/root/Motion")
+	var anim_dur := 0.22
+	if motion != null:
+		anim_dur = float(motion.call("duration", 0.22))
+
+	if animate and anim_dur > 0.0 and bg_rect.is_inside_tree() and c_rail is Color and c_trim is Color and c_edge is Color and c_center is Color:
 		var tw := bg_rect.create_tween()
 		tw.set_parallel(true)
 		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("rail_color", c), c_rail, t_rail, 0.28)
-		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("trim_color", c), c_trim, t_trim, 0.28)
-		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("felt_edge", c), c_edge, t_edge, 0.28)
-		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("felt_center", c), c_center, t_center, 0.28)
+		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("rail_color", c), c_rail, t_rail, anim_dur)
+		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("trim_color", c), c_trim, t_trim, anim_dur)
+		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("felt_edge", c), c_edge, t_edge, anim_dur)
+		tw.tween_method(func(c: Color) -> void: mat.set_shader_parameter("felt_center", c), c_center, t_center, anim_dur)
 	else:
 		mat.set_shader_parameter("rail_color", t_rail)
 		mat.set_shader_parameter("trim_color", t_trim)
@@ -435,6 +502,58 @@ func apply_mini_table_preview(rect: ColorRect, tt: Dictionary) -> void:
 	mat.set_shader_parameter("drop_ring_center", Vector2(0.5, 0.5))
 	mat.set_shader_parameter("drop_ring_radius", 0.20)
 	rect.material = mat
+
+
+func morph_panel_style(
+	panel: Control,
+	target_bg: Color,
+	target_border: Color = Color.TRANSPARENT,
+	radius: int = 20,
+	border_w: int = 1,
+	shadow_sz: int = 10,
+	shadow_off: Vector2 = Vector2(0.0, 4.0),
+	animate: bool = true,
+	dur_base: float = 0.22
+) -> void:
+	if panel == null:
+		return
+	var tt := get_table_theme()
+	var motion := get_node_or_null("/root/Motion")
+	var anim_dur := 0.0
+	if animate and motion != null:
+		anim_dur = float(motion.call("duration", dur_base))
+	elif animate:
+		anim_dur = dur_base
+
+	var cur_sb := panel.get_theme_stylebox("panel") as StyleBoxFlat
+	var can_morph := anim_dur > 0.0 and panel.is_inside_tree() and cur_sb != null
+	if not can_morph:
+		panel.add_theme_stylebox_override("panel", make_stylebox(target_bg, target_border, radius, border_w, shadow_sz, shadow_off))
+		return
+
+	var sb := cur_sb.duplicate() as StyleBoxFlat
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.shadow_size = shadow_sz
+	sb.shadow_offset = shadow_off
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var from_bg := sb.bg_color
+	var from_border := sb.border_color
+	var from_shadow := sb.shadow_color
+	var to_shadow: Color = tt["shadow"] if shadow_sz > 0 else Color.TRANSPARENT
+	if panel.has_meta("_morph_tw"):
+		var old_tw: Variant = panel.get_meta("_morph_tw")
+		if old_tw is Tween and (old_tw as Tween).is_valid():
+			(old_tw as Tween).kill()
+	var tw := panel.create_tween()
+	panel.set_meta("_morph_tw", tw)
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(t: float) -> void:
+		sb.bg_color = from_bg.lerp(target_bg, t)
+		sb.border_color = from_border.lerp(target_border, t)
+		sb.shadow_color = from_shadow.lerp(to_shadow, t)
+	, 0.0, 1.0, anim_dur)
 
 
 func make_stylebox(
@@ -463,23 +582,30 @@ func style_button(
 	bg: Color,
 	border: Color = Color.TRANSPARENT,
 	text_col: Color = Color.WHITE,
-	radius: int = 999,
+	radius: int = 14,
 	border_w: int = 0,
-	shadow_sz: int = 8
+	shadow_sz: int = 6
 ) -> void:
 	var tt := get_table_theme()
 	var is_light := bool(tt.get("is_light", false))
-	var hover_bg := bg.darkened(0.05) if is_light and bg.get_luminance() > 0.7 else bg.lightened(0.08)
-	var press_bg := bg.darkened(0.12)
-	var dis_bg := bg.lerp(tt["bg_primary"], 0.45)
-	dis_bg.a = bg.a * 0.65
+	var hover_target: Color = tt.get("bg_hover", bg.lightened(0.08))
+	var hover_bg := bg.darkened(0.05) if is_light and bg.get_luminance() > 0.7 else bg.lerp(hover_target, 0.70)
+	var press_bg := bg.darkened(0.10)
+	var dis_bg := bg.lerp(tt["bg_primary"], 0.48)
+	dis_bg.a = minf(bg.a, 0.75)
+
+	var hover_border: Color = border.lightened(0.15) if border != Color.TRANSPARENT else tt.get("border_elevated", Color(1, 1, 1, 0.12))
+	var hover_border_w := maxi(border_w, 1) if hover_border != Color.TRANSPARENT else border_w
+	var focus_border: Color = tt.get("border_violet", tt["accent"])
+	var focus_border_w := maxi(border_w, 2)
 
 	var normal_sb := make_stylebox(bg, border, radius, border_w, shadow_sz)
-	var hover_sb := make_stylebox(hover_bg, border, radius, border_w, shadow_sz + 2)
-	var press_sb := make_stylebox(press_bg, border, radius, border_w, maxi(0, shadow_sz - 4), Vector2(0.0, 1.0))
-	var dis_sb := make_stylebox(dis_bg, Color.TRANSPARENT, radius, 0, 0)
+	var hover_sb := make_stylebox(hover_bg, hover_border, radius, hover_border_w, shadow_sz + 1)
+	var press_sb := make_stylebox(press_bg, border, radius, border_w, maxi(0, shadow_sz - 3), Vector2(0.0, 1.0))
+	var focus_sb := make_stylebox(bg, focus_border, radius, focus_border_w, shadow_sz)
+	var dis_sb := make_stylebox(dis_bg, tt.get("border", Color.TRANSPARENT), radius, 1 if border_w > 0 else 0, 0)
 	if btn.custom_minimum_size.y > 0.0 and btn.custom_minimum_size.y <= 38.0:
-		for sb in [normal_sb, hover_sb, press_sb, dis_sb]:
+		for sb in [normal_sb, hover_sb, press_sb, focus_sb, dis_sb]:
 			sb.content_margin_left = 10.0
 			sb.content_margin_right = 10.0
 			sb.content_margin_top = 2.0
@@ -487,17 +613,22 @@ func style_button(
 	btn.add_theme_stylebox_override("normal", normal_sb)
 	btn.add_theme_stylebox_override("hover", hover_sb)
 	btn.add_theme_stylebox_override("pressed", press_sb)
-	btn.add_theme_stylebox_override("focus", normal_sb)
+	btn.add_theme_stylebox_override("focus", focus_sb)
 	btn.add_theme_stylebox_override("disabled", dis_sb)
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_hover_color", text_col)
 	btn.add_theme_color_override("font_pressed_color", text_col)
 	btn.add_theme_color_override("font_focus_color", text_col)
-	var dis_ink := contrast_ink(dis_bg)
-	btn.add_theme_color_override("font_disabled_color", Color(dis_ink.r, dis_ink.g, dis_ink.b, 0.52))
+	var dis_token: Color = tt.get("text_disabled", contrast_ink(dis_bg))
+	var dis_col := dis_token if absf(dis_token.get_luminance() - dis_bg.get_luminance()) >= 0.14 else Color(contrast_ink(dis_bg).r, contrast_ink(dis_bg).g, contrast_ink(dis_bg).b, 0.50)
+	btn.add_theme_color_override("font_disabled_color", dis_col)
 
 
 func attach_press_feel(btn: Control, haptic_ms: int = 8) -> void:
+	var motion := get_node_or_null("/root/Motion")
+	if motion != null:
+		motion.call("attach_button_feedback", btn, haptic_ms)
+		return
 	if btn == null or btn.has_meta("_press_feel_bound"):
 		return
 	btn.set_meta("_press_feel_bound", true)
@@ -514,15 +645,15 @@ func attach_press_feel(btn: Control, haptic_ms: int = 8) -> void:
 			vibrate_tap(haptic_ms)
 			var tw := btn.create_tween()
 			tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			tw.tween_property(btn, "scale", Vector2(0.96, 0.96), 0.06)
+			tw.tween_property(btn, "scale", Vector2(0.97, 0.97), 0.10)
 		)
 		base.button_up.connect(func() -> void:
 			var tw := btn.create_tween()
-			tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.tween_property(btn, "scale", Vector2.ONE, 0.14)
+			tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(btn, "scale", Vector2.ONE, 0.12)
 		)
 		base.mouse_exited.connect(func() -> void:
 			if btn.scale != Vector2.ONE:
 				var tw := btn.create_tween()
-				tw.tween_property(btn, "scale", Vector2.ONE, 0.10)
+				tw.tween_property(btn, "scale", Vector2.ONE, 0.12)
 		)

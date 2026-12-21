@@ -1,15 +1,15 @@
 shader_type canvas_item;
 
-uniform vec4 rail_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
-uniform vec4 trim_color : source_color = vec4(0.22, 0.25, 0.40, 1.0);
-uniform vec4 felt_edge : source_color = vec4(0.043, 0.051, 0.078, 1.0);
-uniform vec4 felt_center : source_color = vec4(0.075, 0.086, 0.133, 1.0);
+uniform vec4 rail_color : source_color = vec4(0.020, 0.024, 0.043, 1.0);
+uniform vec4 trim_color : source_color = vec4(0.455, 0.482, 1.000, 0.24);
+uniform vec4 felt_edge : source_color = vec4(0.035, 0.043, 0.071, 1.0);
+uniform vec4 felt_center : source_color = vec4(0.067, 0.082, 0.141, 1.0);
 uniform float aspect_ratio = 2.18;
 uniform float rail_inset = 0.036;
-uniform float grain_amount : hint_range(0.0, 0.06) = 0.014;
+uniform float grain_amount : hint_range(0.0, 0.05) = 0.004;
 uniform float show_drop_ring : hint_range(0.0, 1.0) = 0.0;
-uniform vec2 drop_ring_center = vec2(0.5, 0.46);
-uniform float drop_ring_radius = 0.135;
+uniform vec2 drop_ring_center = vec2(0.5, 0.44);
+uniform float drop_ring_radius = 0.165;
 
 float sd_rounded_box(vec2 p, vec2 b, float r) {
 	vec2 q = abs(p) - b + vec2(r);
@@ -20,44 +20,51 @@ void fragment() {
 	float ar = max(aspect_ratio, 0.5);
 	vec2 p = (UV - vec2(0.5, 0.5)) * vec2(ar, 1.0);
 	vec2 half_ext = vec2(ar * 0.5 - rail_inset * ar, 0.5 - rail_inset);
-	float corner_r = min(half_ext.x, half_ext.y) * 0.42;
+	float corner_r = min(half_ext.x, half_ext.y) * 0.44;
 
 	float d = sd_rounded_box(p, half_ext, corner_r);
 
-	// Overhead warm spotlight gradient on the inner tabletop surface
-	vec2 spot_delta = (UV - vec2(0.5, 0.44)) * vec2(1.15, 1.0);
-	float spot_dist = clamp(length(spot_delta) * 1.4, 0.0, 1.0);
+	// Soft radial overhead illumination centered on play zone
+	vec2 spot_center = mix(vec2(0.5, 0.46), drop_ring_center, step(0.05, show_drop_ring));
+	vec2 spot_delta = (UV - spot_center) * vec2(1.05, 1.18);
+	float spot_dist = clamp(length(spot_delta) * 1.45, 0.0, 1.0);
 	vec3 surface_col = mix(felt_center.rgb, felt_edge.rgb, smoothstep(0.0, 1.0, spot_dist));
 
-	// Subtle inner rail drop shadow onto the felt
-	float inner_shadow = smoothstep(0.0, -0.055, d);
-	surface_col *= mix(0.72, 1.0, inner_shadow);
+	// Subtle inner rail drop shadow onto play surface
+	float inner_shadow = smoothstep(0.0, -0.050, d);
+	surface_col *= mix(0.76, 1.0, inner_shadow);
 
-	// Outer rail with soft edge depth
-	float outer_vignette = clamp(length(p) * 0.55, 0.0, 1.0);
-	vec3 rim_col = rail_color.rgb * mix(1.06, 0.82, outer_vignette);
+	// Restrained outer surround
+	float outer_vignette = clamp(length(p) * 0.50, 0.0, 1.0);
+	vec3 rim_col = rail_color.rgb * mix(1.04, 0.86, outer_vignette);
 
-	// Anti-aliased blend from table surface -> rail
+	// Smooth play surface -> rail transition
 	float table_mask = smoothstep(0.004, -0.004, d);
 	vec3 col = mix(rim_col, surface_col, table_mask);
 
-	// Crisp stitched/metallic trim line right along inner rim
-	float trim_line = 1.0 - smoothstep(0.0018, 0.0055, abs(d - 0.002));
-	col = mix(col, trim_color.rgb, trim_line * 0.62);
+	// Thin low-opacity stadium rail line respecting trim_color.a
+	float trim_stroke = 1.0 - smoothstep(0.0012, 0.0036, abs(d - 0.0015));
+	col = mix(col, trim_color.rgb, trim_stroke * clamp(trim_color.a, 0.0, 0.85));
 
-	// Optional subtle center Card Drop Ring on the table screen
+	// Secondary subtle inner geometric table apron marking on BluffTable
 	if (show_drop_ring > 0.05) {
+		float d_inner = sd_rounded_box(p, half_ext - vec2(0.055), max(0.04, corner_r - 0.055));
+		float inner_mark = 1.0 - smoothstep(0.0010, 0.0028, abs(d_inner));
+		col = mix(col, trim_color.rgb, inner_mark * 0.16 * table_mask);
+
+		// Center discard drop-zone ring (subtle fill lift + crisp thin perimeter stroke)
 		vec2 rp = (UV - drop_ring_center) * vec2(ar, 1.0);
 		float r_dist = length(rp);
-		float ring_stroke = 1.0 - smoothstep(0.0015, 0.005, abs(r_dist - drop_ring_radius));
-		float ring_fill = smoothstep(drop_ring_radius, 0.0, r_dist);
-		col = mix(col, col * 1.07, ring_fill * show_drop_ring * 0.55 * table_mask);
-		col = mix(col, trim_color.rgb, ring_stroke * 0.34 * show_drop_ring * table_mask);
+		float ring_fill = smoothstep(drop_ring_radius, drop_ring_radius * 0.15, r_dist);
+		float ring_stroke = 1.0 - smoothstep(0.0012, 0.0036, abs(r_dist - drop_ring_radius));
+		col = mix(col, felt_center.rgb * 1.14 + vec3(0.012, 0.016, 0.028), ring_fill * 0.55 * show_drop_ring * table_mask);
+		col = mix(col, trim_color.rgb, ring_stroke * clamp(trim_color.a + 0.12, 0.16, 0.50) * show_drop_ring * table_mask);
 	}
 
-	// Fine felt / matte grain
-	float noise = fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233))) * 43758.5453);
-	col += (noise - 0.5) * grain_amount;
+	if (grain_amount > 0.001) {
+		float noise = fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233))) * 43758.5453);
+		col += (noise - 0.5) * grain_amount;
+	}
 
 	COLOR = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

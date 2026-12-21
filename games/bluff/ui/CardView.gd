@@ -8,8 +8,9 @@ const SuitIconScene := preload("res://hub/ui/SuitIcon.gd")
 
 const DEFAULT_CARD_SIZE := Vector2(68.0, 96.0)
 const COMPACT_CARD_SIZE := Vector2(66.0, 92.0)
-const RAISE_OFFSET_PX := 16.0
-const SELECTED_Y_PAD := 3.0
+const RAISE_OFFSET_PX := 14.0
+const SELECTED_Y_PAD := 4.0
+const HOVER_LIFT_PX := 5.0
 const CORAL_LIE := Color(1.0, 0.361, 0.467, 1.0) # #FF5C77
 const INK_ON_CORAL := Color(0.102, 0.024, 0.043, 1.0) # #1A060B
 
@@ -22,6 +23,7 @@ var interactive: bool = true
 var is_lying: bool = false
 var card_size: Vector2 = DEFAULT_CARD_SIZE
 var corner_radius: int = 14
+var shadow_size_override: int = -1
 var _fan_angle_deg: float = 0.0
 
 var _body: PanelContainer = null
@@ -36,10 +38,13 @@ var _br_rank: Label = null
 var _back_crest: Label = null
 var _lie_badge: PanelContainer = null
 var _lie_badge_lbl: Label = null
+var _sel_top_highlight: ColorRect = null
 
 var _press_active: bool = false
 var _press_pos: Vector2 = Vector2.ZERO
+var _hovered: bool = false
 var _tween: Tween = null
+var _reflow_tween: Tween = null
 
 
 func _ready() -> void:
@@ -99,27 +104,110 @@ func set_selected(is_selected: bool, animate: bool = true) -> void:
 	selected = is_selected
 	if not is_node_ready():
 		return
+	_sync_z_layer()
 	_refresh_visuals()
+	_apply_body_pose(animate, 0.18, selected)
+
+
+func set_hovered(is_hov: bool) -> void:
+	if not interactive or DisplayServer.is_touchscreen_available():
+		return
+	if _hovered == is_hov:
+		return
+	_hovered = is_hov
+	if not is_node_ready():
+		return
+	_sync_z_layer()
+	_refresh_visuals()
+	if not selected:
+		_apply_body_pose(true, 0.12, false)
+
+
+func _sync_z_layer() -> void:
+	# Always keep strict left-to-right sibling order inside HandHBox and never poke over scrims
+	z_index = 0
+	z_as_relative = true
+
+
+func _apply_body_pose(animate: bool, base_dur: float, use_back_ease: bool) -> void:
 	if _body == null:
 		return
 	_body.pivot_offset = card_size * 0.5
-	var target_y := (SELECTED_Y_PAD if selected else (_resting_y() + SELECTED_Y_PAD)) if interactive else 0.0
-	var target_scale := Vector2(1.04, 1.04) if (selected and interactive) else Vector2.ONE
-	var target_rot := 0.0 if (selected and interactive) else _fan_angle_deg
+	var target_y := 0.0
+	var target_scale := Vector2.ONE
+	var target_rot := _fan_angle_deg
+	if interactive:
+		if selected:
+			target_y = SELECTED_Y_PAD
+			target_scale = Vector2.ONE
+			target_rot = 0.0
+		elif _hovered:
+			target_y = _resting_y() + SELECTED_Y_PAD - HOVER_LIFT_PX
+			target_scale = Vector2.ONE
+			target_rot = _fan_angle_deg * 0.4
+		else:
+			target_y = _resting_y() + SELECTED_Y_PAD
+			target_scale = Vector2.ONE
+			target_rot = _fan_angle_deg
 	if animate and is_inside_tree():
+		var motion := get_node_or_null("/root/Motion")
+		var dur := float(motion.call("duration", base_dur)) if motion != null else base_dur
 		if _tween != null and _tween.is_valid():
 			_tween.kill()
+		if dur <= 0.0:
+			_body.position.y = target_y
+			_body.scale = target_scale
+			_body.rotation_degrees = target_rot
+			return
 		_tween = create_tween()
 		_tween.set_parallel(true)
-		_tween.set_trans(Tween.TRANS_BACK if selected else Tween.TRANS_CUBIC)
+		_tween.set_trans(Tween.TRANS_BACK if use_back_ease else Tween.TRANS_CUBIC)
 		_tween.set_ease(Tween.EASE_OUT)
-		_tween.tween_property(_body, "position:y", target_y, 0.14)
-		_tween.tween_property(_body, "scale", target_scale, 0.14)
-		_tween.tween_property(_body, "rotation_degrees", target_rot, 0.14)
+		_tween.tween_property(_body, "position:y", target_y, dur)
+		_tween.tween_property(_body, "scale", target_scale, dur)
+		_tween.tween_property(_body, "rotation_degrees", target_rot, dur)
 	else:
+		if _tween != null and _tween.is_valid():
+			_tween.kill()
 		_body.position.y = target_y
 		_body.scale = target_scale
 		_body.rotation_degrees = target_rot
+
+
+func animate_to_layout(target_pos: Vector2, target_angle: float, dur: float) -> void:
+	_fan_angle_deg = target_angle
+	var motion := get_node_or_null("/root/Motion")
+	var eff_dur := float(motion.call("duration", dur)) if motion != null else dur
+	if _reflow_tween != null and _reflow_tween.is_valid():
+		_reflow_tween.kill()
+		_reflow_tween = null
+	if eff_dur <= 0.0 or not is_inside_tree():
+		position = target_pos
+		if _body != null:
+			_body.pivot_offset = card_size * 0.5
+			_body.rotation_degrees = 0.0 if (selected and interactive) else (_fan_angle_deg * 0.4 if _hovered else _fan_angle_deg)
+		return
+	_reflow_tween = create_tween()
+	_reflow_tween.set_parallel(true)
+	_reflow_tween.set_trans(Tween.TRANS_CUBIC)
+	_reflow_tween.set_ease(Tween.EASE_OUT)
+	_reflow_tween.tween_property(self, "position", target_pos, eff_dur)
+	if _body != null and not (selected and interactive):
+		_body.pivot_offset = card_size * 0.5
+		var target_rot := (_fan_angle_deg * 0.4) if _hovered else _fan_angle_deg
+		_reflow_tween.tween_property(_body, "rotation_degrees", target_rot, eff_dur)
+
+
+func get_body_global_center() -> Vector2:
+	if _body != null and is_inside_tree():
+		return _body.get_global_rect().get_center()
+	return get_global_rect().get_center()
+
+
+func get_body_rotation_degrees() -> float:
+	if _body != null:
+		return _body.rotation_degrees
+	return _fan_angle_deg
 
 
 func set_face_down(is_down: bool) -> void:
@@ -165,13 +253,16 @@ func _refresh_visuals() -> void:
 		"card_back": Color(0.15, 0.24, 0.44, 1.0),
 		"card_back_accent": Color(0.45, 0.72, 0.96, 1.0),
 	}
-	var tt: Dictionary = tm.get_table_theme() if tm != null else {"accent": Color(0.96, 0.74, 0.24, 1.0)}
-	var highlight_col: Color = tt["accent"]
+	var tt: Dictionary = tm.get_table_theme() if tm != null else {"accent": Color(0.455, 0.482, 1.0, 1.0), "cyan": Color(0.090, 0.784, 0.910, 1.0)}
+	var highlight_col: Color = tt.get("cyan", tt["accent"])
 
 	_face_root.visible = not face_down
 	_back_root.visible = face_down
 	if _lie_badge != null:
 		_lie_badge.visible = (not face_down) and is_lying
+	if _sel_top_highlight != null:
+		_sel_top_highlight.visible = (not face_down) and selected and interactive
+		_sel_top_highlight.color = Color(highlight_col.r, highlight_col.g, highlight_col.b, 0.72)
 
 	if face_down:
 		_body.add_theme_stylebox_override("panel", _make_card_box(ct["card_back"], ct["card_border"], 1, corner_radius, 8))
@@ -183,7 +274,7 @@ func _refresh_visuals() -> void:
 	var bg_col: Color = ct["card_bg"]
 	var border_col: Color = ct["card_border"]
 	var border_w := 1
-	var shadow_sz := 10
+	var shadow_sz := shadow_size_override if shadow_size_override >= 0 else 10
 	if is_lying:
 		bg_col = bg_col.lerp(CORAL_LIE, 0.10)
 		border_col = CORAL_LIE
@@ -192,7 +283,11 @@ func _refresh_visuals() -> void:
 	elif selected and interactive:
 		border_col = highlight_col
 		border_w = 2
-		shadow_sz = 14
+		shadow_sz = 12
+	elif _hovered and interactive:
+		border_col = border_col.lerp(highlight_col, 0.40)
+		border_w = 1
+		shadow_sz = 11
 
 	_body.add_theme_stylebox_override("panel", _make_card_box(bg_col, border_col, border_w, corner_radius, shadow_sz))
 
@@ -235,6 +330,8 @@ func _build_ui() -> void:
 	_body = PanelContainer.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_PASS
 	_body.gui_input.connect(_on_body_gui_input)
+	_body.mouse_entered.connect(func() -> void: set_hovered(true))
+	_body.mouse_exited.connect(func() -> void: set_hovered(false))
 	add_child(_body)
 
 	var margin := MarginContainer.new()
@@ -289,22 +386,32 @@ func _build_ui() -> void:
 
 	_lie_badge = PanelContainer.new()
 	_lie_badge.visible = false
-	_lie_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_lie_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_lie_badge.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_lie_badge.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_lie_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lie_badge.add_theme_stylebox_override("panel", _make_card_box(CORAL_LIE, Color.TRANSPARENT, 0, 999, 4))
+	_lie_badge.add_theme_stylebox_override("panel", _make_card_box(Color(1.0, 0.220, 0.404, 1.0), Color.TRANSPARENT, 0, 999, 2))
 	var lie_pad := MarginContainer.new()
 	lie_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lie_pad.add_theme_constant_override("margin_left", 6)
-	lie_pad.add_theme_constant_override("margin_right", 6)
-	lie_pad.add_theme_constant_override("margin_top", 2)
-	lie_pad.add_theme_constant_override("margin_bottom", 2)
+	lie_pad.add_theme_constant_override("margin_left", 5)
+	lie_pad.add_theme_constant_override("margin_right", 5)
+	lie_pad.add_theme_constant_override("margin_top", 1)
+	lie_pad.add_theme_constant_override("margin_bottom", 1)
 	_lie_badge.add_child(lie_pad)
-	_lie_badge_lbl = _make_label(10, HORIZONTAL_ALIGNMENT_CENTER, bold_font)
+	_lie_badge_lbl = _make_label(9, HORIZONTAL_ALIGNMENT_CENTER, bold_font)
 	_lie_badge_lbl.text = "LIE"
-	_lie_badge_lbl.add_theme_color_override("font_color", INK_ON_CORAL)
+	_lie_badge_lbl.add_theme_color_override("font_color", Color.WHITE)
 	lie_pad.add_child(_lie_badge_lbl)
 	_face_root.add_child(_lie_badge)
+
+	_sel_top_highlight = ColorRect.new()
+	_sel_top_highlight.visible = false
+	_sel_top_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sel_top_highlight.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_sel_top_highlight.offset_left = 8.0
+	_sel_top_highlight.offset_right = -8.0
+	_sel_top_highlight.offset_top = 0.0
+	_sel_top_highlight.offset_bottom = 2.0
+	_face_root.add_child(_sel_top_highlight)
 
 	_back_root = Control.new()
 	_back_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -345,9 +452,10 @@ func _apply_layout_geometry() -> void:
 		_body.custom_minimum_size = card_size
 		_body.size = card_size
 		_body.pivot_offset = card_size * 0.5
-		_body.position = Vector2(0.0, (SELECTED_Y_PAD if selected else (_resting_y() + SELECTED_Y_PAD)) if interactive else 0.0)
-		_body.scale = Vector2(1.04, 1.04) if (selected and interactive) else Vector2.ONE
-		_body.rotation_degrees = 0.0 if (selected and interactive) else _fan_angle_deg
+		_body.position = Vector2(0.0, (SELECTED_Y_PAD if selected else (_resting_y() + SELECTED_Y_PAD - (HOVER_LIFT_PX if _hovered else 0.0))) if interactive else 0.0)
+		_body.scale = Vector2.ONE
+		_body.rotation_degrees = 0.0 if (selected and interactive) else (_fan_angle_deg * 0.4 if (_hovered and interactive) else _fan_angle_deg)
+	_sync_z_layer()
 
 
 func _resting_y() -> float:

@@ -18,7 +18,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.055, 0.255, 0.176, 1)
+color = Color(0.035, 0.043, 0.071, 1)
 
 [node name="SafeMargin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -60,7 +60,7 @@ text = "Back"
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 20
-text = "LAN Multiplayer"
+text = "LAN"
 
 [node name="NicknamePromptLabel" type="Label" parent="SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox"]
 layout_mode = 2
@@ -80,8 +80,9 @@ size_flags_vertical = 3
 theme_override_constants/separation = 14
 
 [node name="HostPanel" type="PanelContainer" parent="SafeMargin/RootVBox/ContentHBox"]
-custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.39
 
 [node name="HostMargin" type="MarginContainer" parent="SafeMargin/RootVBox/ContentHBox/HostPanel"]
 layout_mode = 2
@@ -120,7 +121,7 @@ max_length = 28
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_font_sizes/font_size = 13
-text = "Starts an ENet LAN server on port 7777 with UDP discovery (:45678)."
+text = "LAN server on :7777  •  Discovery on :45678"
 autowrap_mode = 3
 
 [node name="HostButton" type="Button" parent="SafeMargin/RootVBox/ContentHBox/HostPanel/HostMargin/HostVBox"]
@@ -132,6 +133,7 @@ text = "Host LAN Room"
 [node name="JoinPanel" type="PanelContainer" parent="SafeMargin/RootVBox/ContentHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.61
 
 [node name="JoinMargin" type="MarginContainer" parent="SafeMargin/RootVBox/ContentHBox/JoinPanel"]
 layout_mode = 2

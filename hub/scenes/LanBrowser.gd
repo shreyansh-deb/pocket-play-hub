@@ -39,13 +39,29 @@ func _ready() -> void:
 	_room_name_input.text = "%s's Room" % NetworkManager.nickname
 	_local_ip_label.text = "Your IP: %s:7777" % LanDiscoveryScript.get_primary_local_ipv4()
 
+	_apply_fonts()
 	_connect_signals()
 	_attach_button_feel()
 	_refresh_safe_area()
 	get_tree().root.size_changed.connect(_refresh_safe_area)
 	_start_discovery()
 	_rebuild_rooms_list([])
-	_apply_theme()
+	_apply_theme(false)
+
+
+func _apply_fonts() -> void:
+	var bold := ThemeManager.get_bold_font()
+	var semi := ThemeManager.get_semibold_font()
+	if bold != null:
+		_title_label.add_theme_font_override("font", bold)
+		_host_btn.add_theme_font_override("font", bold)
+	if semi != null:
+		_host_title.add_theme_font_override("font", semi)
+		_join_title.add_theme_font_override("font", semi)
+		_local_ip_label.add_theme_font_override("font", semi)
+		_back_btn.add_theme_font_override("font", semi)
+		_join_ip_btn.add_theme_font_override("font", semi)
+		_status_label.add_theme_font_override("font", semi)
 
 
 func _refresh_safe_area() -> void:
@@ -66,7 +82,7 @@ func _exit_tree() -> void:
 
 
 func _connect_signals() -> void:
-	ThemeManager.theme_changed.connect(_apply_theme)
+	ThemeManager.theme_changed.connect(func() -> void: _apply_theme(true))
 	NetworkManager.lobby_updated.connect(_on_lobby_synced)
 	NetworkManager.connection_failed.connect(_on_connection_failed)
 
@@ -202,7 +218,7 @@ func _rebuild_rooms_list(rooms: Array[Dictionary]) -> void:
 			port,
 		]
 		btn.add_theme_font_size_override("font_size", 15)
-		ThemeManager.style_button(btn, tt["bg_elevated"], Color.TRANSPARENT, tt["text_primary"], 18, 0, 8)
+		ThemeManager.style_button(btn, tt["bg_elevated"], tt.get("border_elevated", Color(1, 1, 1, 0.12)), tt["text_primary"], 14, 1, 4)
 		ThemeManager.attach_press_feel(btn, 8)
 		btn.pressed.connect(func() -> void:
 			ThemeManager.vibrate_tap(8)
@@ -211,27 +227,44 @@ func _rebuild_rooms_list(rooms: Array[Dictionary]) -> void:
 		_rooms_list.add_child(btn)
 
 
-func _apply_theme() -> void:
+func _apply_theme(animate: bool = false) -> void:
 	var tt := ThemeManager.get_table_theme()
-	ThemeManager.apply_table_backdrop(_bg_rect, false)
+	var surface: Color = tt["bg_surface"]
+	var elevated: Color = tt["bg_elevated"]
+	var accent: Color = tt["accent"]
+	var text_col: Color = tt["text_primary"]
+	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
+	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
+	var border_elev: Color = tt.get("border_elevated", Color(1, 1, 1, 0.12))
+	var border_violet: Color = tt.get("border_violet", accent)
+	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
+	var dis_bg: Color = tt.get("bg_secondary", surface) if bool(tt.get("is_light", false)) else surface
+	var dis_fg: Color = tt.get("text_disabled", sec_col)
 
-	_top_bar_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 22, 0, 12))
-	_host_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 26, 0, 14))
-	_join_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_surface"], Color.TRANSPARENT, 26, 0, 14))
-	_status_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_pill"], Color.TRANSPARENT, 999, 0, 4))
+	ThemeManager.apply_table_backdrop(_bg_rect, animate, false, Vector2(0.5, 0.47), 0.022)
+
+	ThemeManager.morph_panel_style(_top_bar_panel, surface, border_std, 18, 1, 6, Vector2(0, 2), animate, 0.22)
+	ThemeManager.morph_panel_style(_host_panel, surface, border_std, 20, 1, 10, Vector2(0, 4), animate, 0.22)
+	ThemeManager.morph_panel_style(_join_panel, surface, border_std, 20, 1, 10, Vector2(0, 4), animate, 0.22)
+	ThemeManager.morph_panel_style(_status_panel, elevated, border_std, 999, 1, 4, Vector2(0, 2), animate, 0.22)
 
 	for lbl in [_title_label, _host_title, _join_title, _status_label]:
-		lbl.add_theme_color_override("font_color", tt["text_primary"])
+		lbl.add_theme_color_override("font_color", text_col)
 	for lbl in [_nick_prompt, _room_name_label, _host_hint, _scan_label, _direct_ip_label]:
-		lbl.add_theme_color_override("font_color", tt["text_muted"])
-	_local_ip_label.add_theme_color_override("font_color", tt["accent"])
+		lbl.add_theme_color_override("font_color", sec_col)
+	_local_ip_label.add_theme_color_override("font_color", tt.get("cyan", accent))
 
-	ThemeManager.style_button(_back_btn, tt["bg_pill"], Color.TRANSPARENT, tt["text_primary"], 999, 0, 6)
-	ThemeManager.style_button(_host_btn, tt["accent"], Color.TRANSPARENT, tt.get("text_on_accent", ThemeManager.contrast_ink(tt["accent"])), 999, 0, 14)
-	ThemeManager.style_button(_join_ip_btn, tt["bg_elevated"], Color.TRANSPARENT, tt["text_primary"], 999, 0, 8)
+	ThemeManager.style_button(_back_btn, elevated, border_std, text_col, 999, 1, 2)
+	ThemeManager.style_button(_host_btn, accent, border_violet, on_accent, 14, 1, 8)
+	ThemeManager.style_button(_join_ip_btn, elevated, border_elev, text_col, 14, 1, 4)
+	var dis_sb := ThemeManager.make_stylebox(dis_bg, border_std, 14, 1, 0)
+	_host_btn.add_theme_stylebox_override("disabled", dis_sb)
+	_host_btn.add_theme_color_override("font_disabled_color", dis_fg)
+	_join_ip_btn.add_theme_stylebox_override("disabled", dis_sb)
+	_join_ip_btn.add_theme_color_override("font_disabled_color", dis_fg)
 
 	for le in [_nick_input, _room_name_input, _direct_ip_input]:
-		le.add_theme_stylebox_override("normal", ThemeManager.make_stylebox(tt["bg_pill"], Color.TRANSPARENT, 14, 0, 0))
-		le.add_theme_stylebox_override("focus", ThemeManager.make_stylebox(tt["bg_elevated"], tt["accent"], 14, 2, 6))
-		le.add_theme_color_override("font_color", tt["text_primary"])
+		le.add_theme_stylebox_override("normal", ThemeManager.make_stylebox(elevated, border_std, 12, 1, 0))
+		le.add_theme_stylebox_override("focus", ThemeManager.make_stylebox(elevated, accent, 12, 2, 4))
+		le.add_theme_color_override("font_color", text_col)
 		le.add_theme_color_override("font_placeholder_color", tt["text_muted"])

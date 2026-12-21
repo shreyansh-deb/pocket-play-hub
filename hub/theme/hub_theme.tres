@@ -10,4 +10,4 @@ opentype_features = {
 
 [resource]
 default_font = SubResource("FontVar_tnum")
-default_font_size = 15
+default_font_size = 14
