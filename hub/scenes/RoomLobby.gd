@@ -1,83 +1,490 @@
 extends Control
-## Persistent LAN Room Lobby: displays host IP, connected players & bot filler slots,
-## host-editable Match Settings synced live to clients, Ready toggle, and Start Match.
+## Mobile-first Persistent LAN Room Lobby (Portrait stacked + Landscape 2-column).
+## Standardized 48px < Back header (returns cleanly to LanBrowser), borderless backdrop,
+## prominent Host IP/Copy/QR card, avatar player seat cards, synced Match Settings, and Start/Ready bar.
 
 const BluffConfigScript := preload("res://games/bluff/core/BluffConfig.gd")
 const LanDiscoveryScript := preload("res://hub/network/LanDiscovery.gd")
+const UiIconScene := preload("res://hub/ui/UiIcon.gd")
+const ToastBannerScene := preload("res://hub/ui/ToastBanner.gd")
+const QrCodeGeneratorScript := preload("res://hub/ui/QrCodeGenerator.gd")
+
 const BOT_SLOT_NAMES := ["Nova", "Raze", "Koi"]
+const SEAT_COLORS := [
+	Color(0.455, 0.482, 1.0, 1.0),
+	Color(0.090, 0.784, 0.910, 1.0),
+	Color(0.950, 0.620, 0.240, 1.0),
+	Color(0.216, 0.851, 0.604, 1.0),
+]
 
 @onready var _bg_rect: ColorRect = $Background
 @onready var _safe_margin: MarginContainer = $SafeMargin
-@onready var _top_bar_panel: PanelContainer = $SafeMargin/RootVBox/TopBarPanel
-@onready var _room_title_label: Label = $SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox/RoomTitleLabel
-@onready var _ip_badge_panel: PanelContainer = $SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox/IpBadgePanel
-@onready var _ip_badge_label: Label = $SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox/IpBadgePanel/IpBadgeMargin/IpBadgeLabel
-@onready var _leave_btn: Button = $SafeMargin/RootVBox/TopBarPanel/TopBarMargin/TopBarHBox/LeaveButton
 
-@onready var _players_panel: PanelContainer = $SafeMargin/RootVBox/ContentHBox/PlayersPanel
-@onready var _players_title: Label = $SafeMargin/RootVBox/ContentHBox/PlayersPanel/PlayersMargin/PlayersVBox/PlayersTitle
-@onready var _players_list: VBoxContainer = $SafeMargin/RootVBox/ContentHBox/PlayersPanel/PlayersMargin/PlayersVBox/PlayersScroll/PlayersListVBox
+var _root_vbox: VBoxContainer = null
+var _back_btn: Button = null
+var _back_icon: UiIconScene = null
+var _room_title_label: Label = null
+var _refresh_btn: Button = null
+var _refresh_icon: UiIconScene = null
 
-@onready var _settings_panel: PanelContainer = $SafeMargin/RootVBox/ContentHBox/SettingsPanel
-@onready var _settings_title: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SettingsTitle
-@onready var _game_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SelectorsRow/GameCol/GameLabel
-@onready var _game_option: OptionButton = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SelectorsRow/GameCol/GameOption
-@onready var _preset_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SelectorsRow/PresetCol/PresetLabel
-@onready var _preset_option: OptionButton = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SelectorsRow/PresetCol/PresetOption
-@onready var _deck_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/DeckBox/DeckLabel
-@onready var _deck_minus_btn: Button = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/DeckBox/DeckHBox/DeckMinusButton
-@onready var _deck_value_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/DeckBox/DeckHBox/DeckValueLabel
-@onready var _deck_plus_btn: Button = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/DeckBox/DeckHBox/DeckPlusButton
-@onready var _target_label: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/TargetBox/TargetLabel
-@onready var _target_2_btn: Button = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/TargetBox/TargetHBox/Target2Button
-@onready var _target_3_btn: Button = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/TargetBox/TargetHBox/Target3Button
-@onready var _target_4_btn: Button = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/RowHBox/TargetBox/TargetHBox/Target4Button
-@onready var _fill_bots_toggle: CheckButton = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/FillBotsToggle
-@onready var _settings_hint: Label = $SafeMargin/RootVBox/ContentHBox/SettingsPanel/SettingsMargin/SettingsVBox/SettingsHintLabel
+var _body_scroll: ScrollContainer = null
+var _columns_box: BoxContainer = null
+var _left_col: VBoxContainer = null
+var _right_col: VBoxContainer = null
 
-@onready var _bottom_panel: PanelContainer = $SafeMargin/RootVBox/BottomBarPanel
-@onready var _status_label: Label = $SafeMargin/RootVBox/BottomBarPanel/BottomMargin/BottomHBox/LobbyStatusLabel
-@onready var _ready_btn: Button = $SafeMargin/RootVBox/BottomBarPanel/BottomMargin/BottomHBox/ReadyButton
-@onready var _start_btn: Button = $SafeMargin/RootVBox/BottomBarPanel/BottomMargin/BottomHBox/StartMatchButton
+var _addr_card: PanelContainer = null
+var _ip_badge_label: Label = null
+var _copy_ip_btn: Button = null
+var _copy_icon: UiIconScene = null
+var _qr_btn: Button = null
+var _qr_icon: UiIconScene = null
 
+var _players_panel: PanelContainer = null
+var _players_title: Label = null
+var _players_list: VBoxContainer = null
+
+var _settings_panel: PanelContainer = null
+var _settings_title: Label = null
+var _game_label: Label = null
+var _game_option: OptionButton = null
+var _preset_label: Label = null
+var _preset_option: OptionButton = null
+var _deck_label: Label = null
+var _deck_minus_btn: Button = null
+var _deck_value_label: Label = null
+var _deck_plus_btn: Button = null
+var _target_label: Label = null
 var _target_buttons: Dictionary = {}
+var _fill_bots_toggle: CheckButton = null
+var _settings_hint: Label = null
+
+var _bottom_vbox: VBoxContainer = null
+var _status_label: Label = null
+var _ready_btn: Button = null
+var _start_btn: Button = null
+var _toast: ToastBannerScene = null
+
+var _qr_overlay: ColorRect = null
+var _qr_panel: PanelContainer = null
+var _qr_title: Label = null
+var _qr_tex_rect: TextureRect = null
+var _qr_addr_lbl: Label = null
+var _qr_hint_lbl: Label = null
+var _qr_close_btn: Button = null
+
 var _syncing_ui: bool = false
+var _is_portrait: bool = false
+var _share_addr: String = "127.0.0.1:7777"
 
 
 func _ready() -> void:
-	_target_buttons = {
-		2: _target_2_btn,
-		3: _target_3_btn,
-		4: _target_4_btn,
-	}
-	_apply_fonts()
+	_build_ui()
+	_build_qr_modal()
 	_populate_options()
 	_connect_signals()
-	for btn in [_leave_btn, _deck_minus_btn, _deck_plus_btn, _start_btn, _ready_btn, _target_2_btn, _target_3_btn, _target_4_btn]:
-		Motion.attach_button_feedback(btn, 8)
 	_refresh_safe_area()
 	get_tree().root.size_changed.connect(_refresh_safe_area)
+	ViewportManager.layout_mode_changed.connect(_on_layout_mode_changed)
+	_on_layout_mode_changed(ViewportManager.is_portrait, ViewportManager.logical_size)
 	_refresh_lobby()
 	_apply_theme(false)
 
 
-func _apply_fonts() -> void:
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back_action()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_handle_back_action()
+
+
+func _handle_back_action() -> void:
+	if _qr_overlay != null and _qr_overlay.visible:
+		_close_qr_modal()
+		return
+	_leave_to_lan_browser()
+
+
+func _leave_to_lan_browser() -> void:
+	NetworkManager.leave_room("res://hub/scenes/LanBrowser.tscn")
+
+
+func _build_ui() -> void:
 	var bold := ThemeManager.get_bold_font()
 	var semi := ThemeManager.get_semibold_font()
+
+	_root_vbox = VBoxContainer.new()
+	_root_vbox.add_theme_constant_override("separation", 10)
+	_safe_margin.add_child(_root_vbox)
+
+	# Standardized 48px Top Nav (< Back | Room Title | Refresh)
+	var top_nav := HBoxContainer.new()
+	top_nav.custom_minimum_size = Vector2(0, 48)
+	top_nav.add_theme_constant_override("separation", 8)
+	top_nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	_root_vbox.add_child(top_nav)
+
+	_back_btn = _make_icon_nav_btn("back", "Leave room")
+	_back_icon = _back_btn.get_meta("_icon") as UiIconScene
+	Motion.attach_button_feedback(_back_btn, 8)
+	top_nav.add_child(_back_btn)
+
+	_room_title_label = _make_label("Room Lobby", 18, bold)
+	_room_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_room_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_room_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_room_title_label.clip_text = true
+	_room_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	top_nav.add_child(_room_title_label)
+
+	_refresh_btn = _make_icon_nav_btn("refresh", "Refresh lobby")
+	_refresh_icon = _refresh_btn.get_meta("_icon") as UiIconScene
+	Motion.attach_button_feedback(_refresh_btn, 8)
+	top_nav.add_child(_refresh_btn)
+
+	# Keyboard-safe body scroll
+	_body_scroll = ScrollContainer.new()
+	_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body_scroll.follow_focus = true
+	_root_vbox.add_child(_body_scroll)
+
+	_columns_box = BoxContainer.new()
+	_columns_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_columns_box.add_theme_constant_override("separation", 12)
+	_body_scroll.add_child(_columns_box)
+
+	_left_col = VBoxContainer.new()
+	_left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_left_col.size_flags_stretch_ratio = 0.48
+	_left_col.add_theme_constant_override("separation", 12)
+	_columns_box.add_child(_left_col)
+
+	_right_col = VBoxContainer.new()
+	_right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_right_col.size_flags_stretch_ratio = 0.52
+	_right_col.add_theme_constant_override("separation", 12)
+	_columns_box.add_child(_right_col)
+
+	# Address / Copy / QR card
+	var a_wrap := _make_card()
+	_addr_card = a_wrap["panel"]
+	var a_row := HBoxContainer.new()
+	a_row.add_theme_constant_override("separation", 8)
+	(a_wrap["vbox"] as VBoxContainer).add_child(a_row)
+	_ip_badge_label = _make_label(_share_addr, 14, bold)
+	_ip_badge_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ip_badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ip_badge_label.clip_text = true
+	_ip_badge_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	a_row.add_child(_ip_badge_label)
+	_copy_ip_btn = _make_chip_btn("copy", "Copy", 74, 38, semi)
+	_copy_icon = _copy_ip_btn.get_meta("_icon") as UiIconScene
+	Motion.attach_button_feedback(_copy_ip_btn, 8)
+	a_row.add_child(_copy_ip_btn)
+	_qr_btn = _make_chip_btn("qr", "QR", 62, 38, semi)
+	_qr_icon = _qr_btn.get_meta("_icon") as UiIconScene
+	Motion.attach_button_feedback(_qr_btn, 8)
+	a_row.add_child(_qr_btn)
+	_left_col.add_child(_addr_card)
+
+	# Connected Players Card
+	var p_wrap := _make_card()
+	_players_panel = p_wrap["panel"]
+	var p_vb: VBoxContainer = p_wrap["vbox"]
+	_players_title = _make_label("Players", 15, bold)
+	p_vb.add_child(_players_title)
+	_players_list = VBoxContainer.new()
+	_players_list.add_theme_constant_override("separation", 8)
+	p_vb.add_child(_players_list)
+	_left_col.add_child(_players_panel)
+
+	# Match Settings Card
+	var s_wrap := _make_card()
+	_settings_panel = s_wrap["panel"]
+	var s_vb: VBoxContainer = s_wrap["vbox"]
+	_settings_title = _make_label("Match settings", 15, bold)
+	s_vb.add_child(_settings_title)
+
+	var sel_row := HBoxContainer.new()
+	sel_row.add_theme_constant_override("separation", 10)
+	s_vb.add_child(sel_row)
+
+	var g_col := VBoxContainer.new()
+	g_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g_col.add_theme_constant_override("separation", 4)
+	_game_label = _make_label("Game", 12, semi)
+	_game_option = OptionButton.new()
+	_game_option.custom_minimum_size = Vector2(0, 42)
+	_game_option.add_theme_font_size_override("font_size", 14)
+	g_col.add_child(_game_label)
+	g_col.add_child(_game_option)
+	sel_row.add_child(g_col)
+
+	var pr_col := VBoxContainer.new()
+	pr_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pr_col.add_theme_constant_override("separation", 4)
+	_preset_label = _make_label("Rules", 12, semi)
+	_preset_option = OptionButton.new()
+	_preset_option.custom_minimum_size = Vector2(0, 42)
+	_preset_option.add_theme_font_size_override("font_size", 14)
+	pr_col.add_child(_preset_label)
+	pr_col.add_child(_preset_option)
+	sel_row.add_child(pr_col)
+
+	var deck_row := HBoxContainer.new()
+	deck_row.add_theme_constant_override("separation", 10)
+	s_vb.add_child(deck_row)
+	_deck_label = _make_label("Decks", 13, semi)
+	_deck_label.custom_minimum_size = Vector2(64, 0)
+	_deck_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	deck_row.add_child(_deck_label)
+	_deck_minus_btn = Button.new()
+	_deck_minus_btn.text = "-"
+	_deck_minus_btn.custom_minimum_size = Vector2(42, 40)
+	_deck_minus_btn.add_theme_font_size_override("font_size", 17)
+	Motion.attach_button_feedback(_deck_minus_btn, 8)
+	deck_row.add_child(_deck_minus_btn)
+	_deck_value_label = _make_label("1 Deck", 14, bold)
+	_deck_value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_deck_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_deck_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	deck_row.add_child(_deck_value_label)
+	_deck_plus_btn = Button.new()
+	_deck_plus_btn.text = "+"
+	_deck_plus_btn.custom_minimum_size = Vector2(42, 40)
+	_deck_plus_btn.add_theme_font_size_override("font_size", 17)
+	Motion.attach_button_feedback(_deck_plus_btn, 8)
+	deck_row.add_child(_deck_plus_btn)
+
+	var target_row := HBoxContainer.new()
+	target_row.add_theme_constant_override("separation", 10)
+	s_vb.add_child(target_row)
+	_target_label = _make_label("Players", 13, semi)
+	_target_label.custom_minimum_size = Vector2(64, 0)
+	_target_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	target_row.add_child(_target_label)
+	for cnt in [2, 3, 4]:
+		var btn := Button.new()
+		btn.text = str(cnt)
+		btn.custom_minimum_size = Vector2(0, 40)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 14)
+		if semi != null:
+			btn.add_theme_font_override("font", semi)
+		Motion.attach_button_feedback(btn, 8)
+		target_row.add_child(btn)
+		_target_buttons[cnt] = btn
+
+	_fill_bots_toggle = CheckButton.new()
+	_fill_bots_toggle.text = "Fill empty slots with bots"
+	_fill_bots_toggle.button_pressed = true
+	_fill_bots_toggle.custom_minimum_size = Vector2(0, 42)
+	_fill_bots_toggle.add_theme_font_size_override("font_size", 14)
+	s_vb.add_child(_fill_bots_toggle)
+
+	_settings_hint = _make_label("Host edits settings live for everyone.", 12, null)
+	_settings_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	s_vb.add_child(_settings_hint)
+	_right_col.add_child(_settings_panel)
+
+	# Bottom thumb-safe action bar pinned safely above safe_bottom
+	_bottom_vbox = VBoxContainer.new()
+	_bottom_vbox.add_theme_constant_override("separation", 8)
+	_root_vbox.add_child(_bottom_vbox)
+
+	_status_label = _make_label("Share your IP with friends or fill empty slots with bots.", 12, semi)
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bottom_vbox.add_child(_status_label)
+
+	_ready_btn = Button.new()
+	_ready_btn.text = "Ready"
+	_ready_btn.custom_minimum_size = Vector2(0, 50)
+	_ready_btn.add_theme_font_size_override("font_size", 16)
 	if bold != null:
-		_room_title_label.add_theme_font_override("font", bold)
-		_start_btn.add_theme_font_override("font", bold)
 		_ready_btn.add_theme_font_override("font", bold)
-		_deck_value_label.add_theme_font_override("font", bold)
+	Motion.attach_button_feedback(_ready_btn, 10)
+	_bottom_vbox.add_child(_ready_btn)
+
+	_start_btn = Button.new()
+	_start_btn.text = "Start Match"
+	_start_btn.custom_minimum_size = Vector2(0, 50)
+	_start_btn.add_theme_font_size_override("font_size", 16)
+	if bold != null:
+		_start_btn.add_theme_font_override("font", bold)
+	Motion.attach_button_feedback(_start_btn, 12)
+	_bottom_vbox.add_child(_start_btn)
+
+	_toast = ToastBannerScene.new()
+	_toast.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_toast)
+	_toast.set_compact(true)
+
+
+func _build_qr_modal() -> void:
+	var bold := ThemeManager.get_bold_font()
+	var semi := ThemeManager.get_semibold_font()
+
+	_qr_overlay = ColorRect.new()
+	_qr_overlay.visible = false
+	_qr_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_qr_overlay.color = Color(0.0, 0.0, 0.0, 0.68)
+	_qr_overlay.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			if not _qr_panel.get_global_rect().has_point(ev.global_position):
+				_close_qr_modal()
+	)
+	add_child(_qr_overlay)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_qr_overlay.add_child(cc)
+
+	_qr_panel = PanelContainer.new()
+	_qr_panel.custom_minimum_size = Vector2(300, 0)
+	cc.add_child(_qr_panel)
+
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 20)
+	pad.add_theme_constant_override("margin_top", 18)
+	pad.add_theme_constant_override("margin_right", 20)
+	pad.add_theme_constant_override("margin_bottom", 18)
+	_qr_panel.add_child(pad)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pad.add_child(vb)
+
+	_qr_title = _make_label("Room QR code", 17, bold)
+	_qr_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_qr_title)
+
+	var qr_frame := PanelContainer.new()
+	qr_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	qr_frame.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color.WHITE, Color.TRANSPARENT, 14, 0, 4))
+	var qpad := MarginContainer.new()
+	qpad.add_theme_constant_override("margin_left", 10)
+	qpad.add_theme_constant_override("margin_top", 10)
+	qpad.add_theme_constant_override("margin_right", 10)
+	qpad.add_theme_constant_override("margin_bottom", 10)
+	qr_frame.add_child(qpad)
+	_qr_tex_rect = TextureRect.new()
+	_qr_tex_rect.custom_minimum_size = Vector2(186, 186)
+	_qr_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_qr_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	qpad.add_child(_qr_tex_rect)
+	vb.add_child(qr_frame)
+
+	_qr_addr_lbl = _make_label(_share_addr, 15, bold)
+	_qr_addr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_qr_addr_lbl)
+
+	_qr_hint_lbl = _make_label("Scan or type into Join by IP on the same Wi-Fi.", 12, semi)
+	_qr_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_qr_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_qr_hint_lbl)
+
+	_qr_close_btn = Button.new()
+	_qr_close_btn.text = "Close"
+	_qr_close_btn.custom_minimum_size = Vector2(0, 44)
+	_qr_close_btn.add_theme_font_size_override("font_size", 14)
 	if semi != null:
-		_players_title.add_theme_font_override("font", semi)
-		_settings_title.add_theme_font_override("font", semi)
-		_ip_badge_label.add_theme_font_override("font", semi)
-		_status_label.add_theme_font_override("font", semi)
+		_qr_close_btn.add_theme_font_override("font", semi)
+	Motion.attach_button_feedback(_qr_close_btn, 8)
+	_qr_close_btn.pressed.connect(_close_qr_modal)
+	vb.add_child(_qr_close_btn)
+
+
+func _make_card() -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	panel.add_child(margin)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	margin.add_child(vb)
+	return {"panel": panel, "vbox": vb}
+
+
+func _make_label(txt: String, sz: int, font_res: Font) -> Label:
+	var lbl := Label.new()
+	lbl.text = txt
+	lbl.add_theme_font_size_override("font_size", sz)
+	if font_res != null:
+		lbl.add_theme_font_override("font", font_res)
+	return lbl
+
+
+func _make_icon_nav_btn(icon_kind: String, tip: String) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(44, 44)
+	btn.text = ""
+	btn.tooltip_text = tip
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(cc)
+	var ic := UiIconScene.new()
+	ic.configure(icon_kind, Color.WHITE, Vector2(18, 18))
+	cc.add_child(ic)
+	btn.set_meta("_icon", ic)
+	return btn
+
+
+func _make_chip_btn(icon_kind: String, label_txt: String, min_w: int, min_h: int, font_res: Font) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(min_w, min_h)
+	btn.text = ""
+	var hb := HBoxContainer.new()
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 5)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(hb)
+	var ic := UiIconScene.new()
+	ic.configure(icon_kind, Color.WHITE, Vector2(14, 14))
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(ic)
+	var lbl := _make_label(label_txt, 12, font_res)
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(lbl)
+	btn.set_meta("_icon", ic)
+	btn.set_meta("_label", lbl)
+	return btn
+
+
+func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
+	_is_portrait = is_port
+	_columns_box.vertical = is_port
+	_refresh_safe_area()
+	if _toast != null:
+		var tw := minf(360.0 if is_port else 420.0, maxf(240.0, vp_sz.x - 32.0))
+		var insets := ViewportManager.get_logical_safe_insets(get_viewport())
+		_toast.anchor_left = 0.5
+		_toast.anchor_right = 0.5
+		_toast.anchor_top = 0.0
+		_toast.anchor_bottom = 0.0
+		_toast.offset_left = -tw * 0.5
+		_toast.offset_right = tw * 0.5
+		_toast.offset_top = float(int(insets["top"])) + 56.0
+		_toast.offset_bottom = float(int(insets["top"])) + 88.0
 
 
 func _refresh_safe_area() -> void:
-	ThemeManager.apply_safe_margins(_safe_margin, 16, 8, 16, 10)
+	var side := 12 if _is_portrait else 16
+	ThemeManager.apply_safe_margins(_safe_margin, side, 8, side, 14)
 
 
 func _populate_options() -> void:
@@ -97,9 +504,16 @@ func _connect_signals() -> void:
 	ThemeManager.theme_changed.connect(func() -> void: _apply_theme(true))
 	NetworkManager.lobby_updated.connect(_refresh_lobby)
 
-	_leave_btn.pressed.connect(func() -> void:
-		NetworkManager.leave_room()
+	_back_btn.pressed.connect(_leave_to_lan_browser)
+	_refresh_btn.pressed.connect(func() -> void:
+		_refresh_lobby()
+		_toast.show_toast("Lobby refreshed", "info", 1.5)
 	)
+	_copy_ip_btn.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(_share_addr)
+		_toast.show_toast("Copied %s" % _share_addr, "cyan", 2.0)
+	)
+	_qr_btn.pressed.connect(_open_qr_modal)
 	_ready_btn.pressed.connect(_on_ready_pressed)
 	_start_btn.pressed.connect(_on_start_pressed)
 
@@ -142,6 +556,17 @@ func _connect_signals() -> void:
 		)
 
 
+func _open_qr_modal() -> void:
+	_qr_addr_lbl.text = _share_addr
+	_qr_tex_rect.texture = QrCodeGeneratorScript.make_texture(_share_addr, 8, 3)
+	Motion.open_modal(_qr_overlay, _qr_panel, Motion.DUR_MODAL_ENTER)
+
+
+func _close_qr_modal() -> void:
+	if _qr_overlay != null and _qr_overlay.visible:
+		Motion.close_modal(_qr_overlay, _qr_panel, Callable(), Motion.DUR_MODAL_EXIT)
+
+
 func _on_ready_pressed() -> void:
 	var local_info: Dictionary = NetworkManager.players.get(NetworkManager.local_player_id, {})
 	var next_ready := not bool(local_info.get("ready", false))
@@ -152,16 +577,17 @@ func _on_start_pressed() -> void:
 	var res := NetworkManager.request_start_match()
 	if not res.get("ok", false):
 		_status_label.text = str(res.get("error", "Cannot start match"))
+		_toast.show_toast(_status_label.text, "danger", 2.2)
 
 
 func _refresh_lobby() -> void:
 	var rc := NetworkManager.room_config
 	var is_host := NetworkManager.is_host
-	_room_title_label.text = str(rc.get("room_name", "Pocket Room"))
-	if is_host:
-		_ip_badge_label.text = "IP: %s:%d" % [LanDiscoveryScript.get_primary_local_ipv4(), int(rc.get("port", 7777))]
-	else:
-		_ip_badge_label.text = "Connected: %s" % NetworkManager.room_code
+	_room_title_label.text = str(rc.get("room_name", "Room Lobby"))
+	_share_addr = "%s:%d" % [LanDiscoveryScript.get_primary_local_ipv4(), int(rc.get("port", 7777))]
+	_ip_badge_label.text = _share_addr if is_host else ("Host: %s" % NetworkManager.room_code)
+	_copy_ip_btn.visible = is_host
+	_qr_btn.visible = is_host
 
 	_syncing_ui = true
 	var game_id := str(rc.get("game_id", "bluff"))
@@ -189,7 +615,7 @@ func _refresh_lobby() -> void:
 	for cnt in _target_buttons.keys():
 		(_target_buttons[cnt] as Button).disabled = not is_host
 
-	_settings_hint.text = "You are Host — changes sync live to all connected players." if is_host else "Read-only — Host controls match settings."
+	_settings_hint.text = "You are Host — changes sync live to all players." if is_host else "Read-only — Host controls match settings."
 
 	_ready_btn.visible = not is_host
 	_start_btn.visible = is_host
@@ -197,6 +623,7 @@ func _refresh_lobby() -> void:
 		var local_info: Dictionary = NetworkManager.players.get(NetworkManager.local_player_id, {})
 		var is_ready := bool(local_info.get("ready", false))
 		_ready_btn.text = "Unready" if is_ready else "Ready"
+		_status_label.text = "Connected (%d humans) — waiting for Host to start." % NetworkManager.players.size()
 	else:
 		var total_participants := NetworkManager.get_effective_participant_count()
 		_start_btn.disabled = total_participants < 2
@@ -204,20 +631,20 @@ func _refresh_lobby() -> void:
 			total_participants,
 			int(rc.get("target_players", 4)),
 		]
-	if not is_host:
-		_status_label.text = "Connected (%d humans) — waiting for Host to start." % NetworkManager.players.size()
 
 	_rebuild_players_list()
-	_apply_theme()
+	_apply_theme(false)
 
 
 func _rebuild_players_list() -> void:
 	for child in _players_list.get_children():
+		_players_list.remove_child(child)
 		child.queue_free()
 
 	var tt := ThemeManager.get_table_theme()
 	var pids := NetworkManager.players.keys()
 	pids.sort()
+	var seat_idx := 0
 
 	for pid_var in pids:
 		var pid := int(pid_var)
@@ -230,42 +657,54 @@ func _rebuild_players_list() -> void:
 			name_str += " (You)"
 		var role_tag := "Host" if is_host_p else ("Ready" if is_ready else "Waiting")
 		var role_col: Color = tt["accent"] if is_host_p else (tt.get("success", tt["accent"]) if is_ready else tt.get("text_secondary", tt["text_muted"]))
-		_add_player_row(name_str, role_tag, role_col, tt)
+		_add_player_row(name_str, role_tag, role_col, SEAT_COLORS[seat_idx % SEAT_COLORS.size()], tt)
+		seat_idx += 1
 
 	var rc := NetworkManager.room_config
 	if bool(rc.get("fill_with_bots", true)):
 		var target := clampi(int(rc.get("target_players", 4)), 2, 4)
 		var bot_slots := maxi(0, target - pids.size())
 		for b in range(bot_slots):
-			_add_player_row(BOT_SLOT_NAMES[b % BOT_SLOT_NAMES.size()], "AI Fill", tt.get("cyan", tt["text_muted"]), tt)
+			_add_player_row(BOT_SLOT_NAMES[b % BOT_SLOT_NAMES.size()], "AI Fill", tt.get("cyan", tt["text_muted"]), SEAT_COLORS[seat_idx % SEAT_COLORS.size()], tt)
+			seat_idx += 1
 
 
-func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, tt: Dictionary) -> void:
+func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, avatar_col: Color, tt: Dictionary) -> void:
 	var surface: Color = tt["bg_surface"]
+	var semi := ThemeManager.get_semibold_font()
+	var bold := ThemeManager.get_bold_font()
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(0, 48)
-	panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt.get("border", Color(1, 1, 1, 0.07)), 14, 1, 2, Vector2(0, 1)))
+	panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt.get("border", Color(1, 1, 1, 0.07)), 12, 1, 0))
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_left", 10)
 	margin.add_theme_constant_override("margin_top", 6)
-	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_right", 10)
 	margin.add_theme_constant_override("margin_bottom", 6)
 	panel.add_child(margin)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 10)
 	margin.add_child(row)
 
-	var n_lbl := Label.new()
-	n_lbl.text = name_txt
+	var av := PanelContainer.new()
+	av.custom_minimum_size = Vector2(28, 28)
+	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	av.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color(avatar_col.r, avatar_col.g, avatar_col.b, 0.22), Color(avatar_col.r, avatar_col.g, avatar_col.b, 0.48), 999, 1, 0))
+	var av_lbl := _make_label(name_txt.substr(0, 1).to_upper() if not name_txt.is_empty() else "P", 12, bold)
+	av_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	av_lbl.add_theme_color_override("font_color", avatar_col)
+	av.add_child(av_lbl)
+	row.add_child(av)
+
+	var n_lbl := _make_label(name_txt, 14, semi)
 	n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	n_lbl.add_theme_font_size_override("font_size", 15)
+	n_lbl.clip_text = true
 	n_lbl.add_theme_color_override("font_color", tt["text_primary"])
-	var semi := ThemeManager.get_semibold_font()
-	if semi != null:
-		n_lbl.add_theme_font_override("font", semi)
+	row.add_child(n_lbl)
 
 	var b_pill := PanelContainer.new()
 	b_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -276,17 +715,9 @@ func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, tt: 
 	b_pad.add_theme_constant_override("margin_top", 2)
 	b_pad.add_theme_constant_override("margin_bottom", 2)
 	b_pill.add_child(b_pad)
-
-	var b_lbl := Label.new()
-	b_lbl.text = badge_txt
-	b_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	b_lbl.add_theme_font_size_override("font_size", 12)
+	var b_lbl := _make_label(badge_txt, 11, semi)
 	b_lbl.add_theme_color_override("font_color", tt["text_primary"])
-	if semi != null:
-		b_lbl.add_theme_font_override("font", semi)
 	b_pad.add_child(b_lbl)
-
-	row.add_child(n_lbl)
 	row.add_child(b_pill)
 	_players_list.add_child(panel)
 
@@ -296,33 +727,47 @@ func _apply_theme(animate: bool = false) -> void:
 	var surface: Color = tt["bg_surface"]
 	var elevated: Color = tt["bg_elevated"]
 	var accent: Color = tt["accent"]
+	var cyan: Color = tt.get("cyan", accent)
 	var text_col: Color = tt["text_primary"]
 	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
 	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
 	var border_elev: Color = tt.get("border_elevated", Color(1, 1, 1, 0.12))
 	var border_violet: Color = tt.get("border_violet", accent)
 	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
-	var dis_bg: Color = tt.get("bg_secondary", surface) if bool(tt.get("is_light", false)) else surface
+	var dis_bg: Color = tt.get("disabled_bg", surface)
 	var dis_fg: Color = tt.get("text_disabled", sec_col)
 
-	ThemeManager.apply_table_backdrop(_bg_rect, animate, false, Vector2(0.5, 0.47), 0.022)
+	# Clean edge-to-edge atmospheric gradient — NO oval table border!
+	ThemeManager.apply_table_backdrop(_bg_rect, animate, false, Vector2(0.5, 0.2), 0.0, 0.16, false)
 
-	ThemeManager.morph_panel_style(_top_bar_panel, surface, border_std, 18, 1, 6, Vector2(0, 2), animate, 0.22)
-	ThemeManager.morph_panel_style(_ip_badge_panel, surface.lerp(tt.get("cyan", accent), 0.14), tt.get("border_cyan", border_elev), 999, 1, 0, Vector2.ZERO, animate, 0.22)
-	ThemeManager.morph_panel_style(_players_panel, surface, border_std, 20, 1, 10, Vector2(0, 4), animate, 0.22)
-	ThemeManager.morph_panel_style(_settings_panel, surface, border_std, 20, 1, 10, Vector2(0, 4), animate, 0.22)
-	ThemeManager.morph_panel_style(_bottom_panel, surface, border_std, 18, 1, 6, Vector2(0, 2), animate, 0.22)
+	for card in [_addr_card, _players_panel, _settings_panel]:
+		ThemeManager.morph_panel_style(card, surface, border_std, 16, 1, 8, Vector2(0, 3), animate, 0.22)
 
-	for lbl in [_room_title_label, _ip_badge_label, _players_title, _settings_title, _deck_value_label, _status_label]:
-		lbl.add_theme_color_override("font_color", text_col)
-	for lbl in [_game_label, _preset_label, _deck_label, _target_label, _settings_hint]:
-		lbl.add_theme_color_override("font_color", sec_col)
+	for lbl in [_room_title_label, _players_title, _settings_title, _deck_value_label, _qr_title, _qr_addr_lbl]:
+		if lbl != null:
+			lbl.add_theme_color_override("font_color", text_col)
+	for lbl in [_game_label, _preset_label, _deck_label, _target_label, _settings_hint, _status_label, _qr_hint_lbl]:
+		if lbl != null:
+			lbl.add_theme_color_override("font_color", sec_col)
+	_ip_badge_label.add_theme_color_override("font_color", cyan)
+
 	_fill_bots_toggle.add_theme_color_override("font_color", text_col)
 	_fill_bots_toggle.add_theme_color_override("font_hover_color", text_col)
 	_fill_bots_toggle.add_theme_color_override("font_pressed_color", text_col)
 	_fill_bots_toggle.add_theme_color_override("font_disabled_color", sec_col)
 
-	ThemeManager.style_button(_leave_btn, elevated, border_std, text_col, 999, 1, 2)
+	ThemeManager.style_button(_back_btn, elevated, border_std, text_col, 999, 1, 2)
+	ThemeManager.style_button(_refresh_btn, elevated, border_std, text_col, 999, 1, 2)
+	_back_icon.icon_color = text_col
+	_refresh_icon.icon_color = sec_col
+
+	ThemeManager.style_button(_copy_ip_btn, elevated, border_elev, text_col, 12, 1, 0)
+	ThemeManager.style_button(_qr_btn, elevated, border_elev, text_col, 12, 1, 0)
+	_copy_icon.icon_color = cyan
+	_qr_icon.icon_color = accent
+	(_copy_ip_btn.get_meta("_label") as Label).add_theme_color_override("font_color", text_col)
+	(_qr_btn.get_meta("_label") as Label).add_theme_color_override("font_color", text_col)
+
 	ThemeManager.style_button(_game_option, elevated, border_std, text_col, 12, 1, 0)
 	ThemeManager.style_button(_preset_option, elevated, border_std, text_col, 12, 1, 0)
 	ThemeManager.style_button(_deck_minus_btn, elevated, border_std, text_col, 999, 1, 0)
@@ -357,3 +802,10 @@ func _apply_theme(animate: bool = false) -> void:
 			2 if is_sel else 1,
 			4 if is_sel else 0
 		)
+
+	if _qr_panel != null:
+		var solid_bg := Color(surface.r, surface.g, surface.b, 1.0)
+		_qr_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(solid_bg, border_elev, 20, 1, 22, Vector2(0, 8)))
+		ThemeManager.style_button(_qr_close_btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 6)
+	if _toast != null:
+		_toast.refresh_theme()

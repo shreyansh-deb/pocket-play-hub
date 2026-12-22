@@ -3,6 +3,8 @@ extends Control
 ## Procedural playing card widget with spring selection raise, fan tilt, flip reveal, and LIE highlight.
 
 signal card_pressed(instance_id: int)
+signal card_long_press_started(instance_id: int, card_node: CardView)
+signal card_long_press_ended(instance_id: int)
 
 const SuitIconScene := preload("res://hub/ui/SuitIcon.gd")
 
@@ -40,15 +42,33 @@ var _lie_badge: PanelContainer = null
 var _lie_badge_lbl: Label = null
 var _sel_top_highlight: ColorRect = null
 
+var _body_sb: StyleBoxFlat = null
+var _back_inner_sb: StyleBoxFlat = null
+var _lie_badge_sb: StyleBoxFlat = null
+
 var _press_active: bool = false
 var _press_pos: Vector2 = Vector2.ZERO
+var _press_scroll_x: int = 0
 var _hovered: bool = false
 var _tween: Tween = null
 var _reflow_tween: Tween = null
 
+const MAX_TAP_TRAVEL_PX := 12.0
+const MAX_TAP_SCROLL_DELTA_PX := 8
+const LONG_PRESS_SEC := 0.38
+const LONG_PRESS_MAX_TRAVEL_PX := 10.0
+const LONG_PRESS_MAX_SCROLL_DELTA_PX := 6
+
+var _lp_timer: Timer = null
+var _lp_triggered: bool = false
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	_lp_timer = Timer.new()
+	_lp_timer.one_shot = true
+	_lp_timer.timeout.connect(_on_long_press_timeout)
+	add_child(_lp_timer)
 	_build_ui()
 	_apply_layout_geometry()
 	_refresh_visuals()
@@ -66,6 +86,8 @@ func setup_from_dict(card_dict: Dictionary, is_interactive: bool = true, is_face
 
 
 func set_card_data(p_instance_id: int, p_rank: int, p_suit: int) -> void:
+	if instance_id == p_instance_id and rank == p_rank and suit == p_suit:
+		return
 	instance_id = p_instance_id
 	rank = p_rank
 	suit = p_suit
@@ -86,7 +108,10 @@ func set_custom_card_size(sz: Vector2, rad: int = 12) -> void:
 	card_size = sz
 	corner_radius = rad
 	if is_node_ready():
-		_update_font_scales(sz.y < 94.0)
+		if sz.x >= 100.0:
+			_update_preview_font_scales()
+		else:
+			_update_font_scales(sz.y < 94.0)
 		_apply_layout_geometry()
 		_refresh_visuals()
 
@@ -176,7 +201,7 @@ func _apply_body_pose(animate: bool, base_dur: float, use_back_ease: bool) -> vo
 
 func animate_to_layout(target_pos: Vector2, target_angle: float, dur: float) -> void:
 	_fan_angle_deg = target_angle
-	var motion := get_node_or_null("/root/Motion")
+	var motion: Node = get_node_or_null("/root/Motion") if is_inside_tree() else null
 	var eff_dur := float(motion.call("duration", dur)) if motion != null else dur
 	if _reflow_tween != null and _reflow_tween.is_valid():
 		_reflow_tween.kill()
@@ -211,12 +236,16 @@ func get_body_rotation_degrees() -> float:
 
 
 func set_face_down(is_down: bool) -> void:
+	if face_down == is_down:
+		return
 	face_down = is_down
 	if is_node_ready():
 		_refresh_visuals()
 
 
 func set_lie_highlight(lying: bool) -> void:
+	if is_lying == lying:
+		return
 	is_lying = lying
 	if is_node_ready():
 		_refresh_visuals()
@@ -243,7 +272,7 @@ func apply_theme_colors() -> void:
 
 
 func _refresh_visuals() -> void:
-	var tm := get_node_or_null("/root/ThemeManager")
+	var tm: Node = get_node_or_null("/root/ThemeManager") if is_inside_tree() else null
 	var ct: Dictionary = tm.get_card_theme() if tm != null else {
 		"card_bg": Color(0.985, 0.982, 0.965, 1.0),
 		"card_border": Color(0.84, 0.84, 0.88, 1.0),
@@ -265,9 +294,10 @@ func _refresh_visuals() -> void:
 		_sel_top_highlight.color = Color(highlight_col.r, highlight_col.g, highlight_col.b, 0.72)
 
 	if face_down:
-		_body.add_theme_stylebox_override("panel", _make_card_box(ct["card_back"], ct["card_border"], 1, corner_radius, 8))
+		var back_shadow := shadow_size_override if shadow_size_override >= 0 else 6
+		_apply_stylebox_cached(_body, "_body_sb", ct["card_back"], ct["card_border"], 1, corner_radius, back_shadow)
 		var back_accent: Color = ct["card_back_accent"]
-		_back_inner.add_theme_stylebox_override("panel", _make_card_box(Color(back_accent.r, back_accent.g, back_accent.b, 0.14), Color.TRANSPARENT, 0, max(6, corner_radius - 4), 0))
+		_apply_stylebox_cached(_back_inner, "_back_inner_sb", Color(back_accent.r, back_accent.g, back_accent.b, 0.14), Color.TRANSPARENT, 0, max(6, corner_radius - 4), 0)
 		_back_crest.add_theme_color_override("font_color", back_accent)
 		return
 
@@ -289,7 +319,7 @@ func _refresh_visuals() -> void:
 		border_w = 1
 		shadow_sz = 11
 
-	_body.add_theme_stylebox_override("panel", _make_card_box(bg_col, border_col, border_w, corner_radius, shadow_sz))
+	_apply_stylebox_cached(_body, "_body_sb", bg_col, border_col, border_w, corner_radius, shadow_sz)
 
 	var is_red := (suit == 1 or suit == 2)
 	var suit_col: Color = ct["suit_red"] if is_red else ct["suit_black"]
@@ -308,22 +338,80 @@ func _refresh_visuals() -> void:
 	_br_rank.add_theme_color_override("font_color", suit_col)
 
 
+func _find_scroll_container() -> ScrollContainer:
+	var p := get_parent()
+	while p != null:
+		if p is ScrollContainer:
+			return p as ScrollContainer
+		p = p.get_parent()
+	return null
+
+
+func cancel_long_press() -> void:
+	if _lp_timer != null and not _lp_timer.is_stopped():
+		_lp_timer.stop()
+	if _lp_triggered:
+		_lp_triggered = false
+		card_long_press_ended.emit(instance_id)
+
+
+func _on_long_press_timeout() -> void:
+	if not interactive or not _press_active:
+		return
+	var sc := _find_scroll_container()
+	var cur_scroll := sc.scroll_horizontal if sc != null else 0
+	if absi(cur_scroll - _press_scroll_x) >= LONG_PRESS_MAX_SCROLL_DELTA_PX:
+		_press_active = false
+		return
+	_lp_triggered = true
+	card_long_press_started.emit(instance_id, self)
+
+
 func _on_body_gui_input(event: InputEvent) -> void:
 	if not interactive:
 		return
+	if event is InputEventMouseMotion and _press_active:
+		var mm := event as InputEventMouseMotion
+		var sc := _find_scroll_container()
+		var cur_scroll := sc.scroll_horizontal if sc != null else 0
+		var dist := mm.global_position.distance_to(_press_pos)
+		var scroll_d := absi(cur_scroll - _press_scroll_x)
+		if dist >= LONG_PRESS_MAX_TRAVEL_PX or scroll_d >= LONG_PRESS_MAX_SCROLL_DELTA_PX:
+			if _lp_timer != null and not _lp_timer.is_stopped():
+				_lp_timer.stop()
+			if _lp_triggered:
+				_lp_triggered = false
+				card_long_press_ended.emit(instance_id)
+		if dist >= MAX_TAP_TRAVEL_PX or scroll_d >= MAX_TAP_SCROLL_DELTA_PX:
+			_press_active = false
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var mb := event as InputEventMouseButton
+		var sc := _find_scroll_container()
+		var cur_scroll := sc.scroll_horizontal if sc != null else 0
 		if mb.pressed:
 			_press_active = true
+			_lp_triggered = false
 			_press_pos = mb.global_position
-		elif _press_active:
-			_press_active = false
-			if mb.global_position.distance_to(_press_pos) <= 18.0:
-				card_pressed.emit(instance_id)
+			_press_scroll_x = cur_scroll
+			if _lp_timer != null:
+				_lp_timer.start(LONG_PRESS_SEC)
+		else:
+			if _lp_timer != null and not _lp_timer.is_stopped():
+				_lp_timer.stop()
+			if _lp_triggered:
+				_lp_triggered = false
+				_press_active = false
+				card_long_press_ended.emit(instance_id)
+				return
+			if _press_active:
+				_press_active = false
+				if mb.global_position.distance_to(_press_pos) < MAX_TAP_TRAVEL_PX and absi(cur_scroll - _press_scroll_x) < MAX_TAP_SCROLL_DELTA_PX:
+					card_pressed.emit(instance_id)
 
 
 func _build_ui() -> void:
-	var tm := get_node_or_null("/root/ThemeManager")
+	var tm: Node = get_node_or_null("/root/ThemeManager") if is_inside_tree() else null
 	var bold_font: Font = tm.get_bold_font() if tm != null else null
 	var semi_font: Font = tm.get_semibold_font() if tm != null else null
 
@@ -389,7 +477,8 @@ func _build_ui() -> void:
 	_lie_badge.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_lie_badge.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_lie_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lie_badge.add_theme_stylebox_override("panel", _make_card_box(Color(1.0, 0.220, 0.404, 1.0), Color.TRANSPARENT, 0, 999, 2))
+	_lie_badge_sb = _make_card_box(Color(1.0, 0.220, 0.404, 1.0), Color.TRANSPARENT, 0, 999, 2)
+	_lie_badge.add_theme_stylebox_override("panel", _lie_badge_sb)
 	var lie_pad := MarginContainer.new()
 	lie_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lie_pad.add_theme_constant_override("margin_left", 5)
@@ -443,6 +532,19 @@ func _update_font_scales(compact: bool) -> void:
 		_center_suit.custom_minimum_size = Vector2(23, 23) if compact else Vector2(26, 26)
 
 
+func _update_preview_font_scales() -> void:
+	if _tl_rank == null:
+		return
+	_tl_rank.add_theme_font_size_override("font_size", 24)
+	_br_rank.add_theme_font_size_override("font_size", 18)
+	if _tl_suit != null:
+		_tl_suit.custom_minimum_size = Vector2(18, 18)
+	if _br_suit != null:
+		_br_suit.custom_minimum_size = Vector2(15, 15)
+	if _center_suit != null:
+		_center_suit.custom_minimum_size = Vector2(46, 46)
+
+
 func _apply_layout_geometry() -> void:
 	var pad_h := (_resting_y() + SELECTED_Y_PAD) if interactive else 0.0
 	var total_h := card_size.y + pad_h
@@ -470,6 +572,25 @@ func _make_label(font_sz: int, align: HorizontalAlignment, font_override: Font =
 		lbl.add_theme_font_override("font", font_override)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return lbl
+
+
+func _apply_stylebox_cached(target: PanelContainer, field_name: String, bg: Color, border: Color, border_w: int, radius: int, shadow_sz: int) -> void:
+	var sb: StyleBoxFlat = _body_sb if field_name == "_body_sb" else _back_inner_sb
+	if sb == null:
+		sb = _make_card_box(bg, border, border_w, radius, shadow_sz)
+		if field_name == "_body_sb":
+			_body_sb = sb
+		else:
+			_back_inner_sb = sb
+		target.add_theme_stylebox_override("panel", sb)
+		return
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.shadow_size = shadow_sz
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.30) if shadow_sz > 0 else Color.TRANSPARENT
+	sb.shadow_offset = Vector2(0.0, 3.0) if shadow_sz > 0 else Vector2.ZERO
 
 
 func _make_card_box(bg: Color, border: Color, border_w: int, radius: int = 14, shadow_sz: int = 10) -> StyleBoxFlat:

@@ -299,7 +299,7 @@ func return_to_lobby() -> void:
 	_sync_lobby_to_all()
 
 
-func leave_room() -> void:
+func leave_room(target_scene: String = "res://hub/scenes/HubMain.tscn") -> void:
 	_teardown_network_peer()
 	clear_players()
 	in_match = false
@@ -308,7 +308,7 @@ func leave_room() -> void:
 	local_player_id = 1
 	configure_offline_bots(3)
 	if auto_change_scene and get_tree() != null:
-		get_tree().change_scene_to_file("res://hub/scenes/HubMain.tscn")
+		get_tree().change_scene_to_file(target_scene)
 
 
 func clear_players() -> void:

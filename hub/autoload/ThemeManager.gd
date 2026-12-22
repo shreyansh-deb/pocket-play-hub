@@ -50,7 +50,9 @@ const TABLE_THEMES: Array[Dictionary] = [
 		"text_primary": Color(232.0 / 255.0, 236.0 / 255.0, 245.0 / 255.0, 1.0), # #E8ECF5 Primary text
 		"text_secondary": Color(146.0 / 255.0, 154.0 / 255.0, 175.0 / 255.0, 1.0), # #929AAF Secondary text
 		"text_muted": Color(98.0 / 255.0, 109.0 / 255.0, 131.0 / 255.0, 1.0), # #626D83 Muted text
-		"text_disabled": Color(70.0 / 255.0, 79.0 / 255.0, 98.0 / 255.0, 1.0), # #464F62 Disabled text
+		"text_disabled": Color(98.0 / 255.0, 109.0 / 255.0, 131.0 / 255.0, 1.0), # #626D83 Legible disabled text
+		"disabled_bg": Color(20.0 / 255.0, 24.0 / 255.0, 39.0 / 255.0, 1.0), # #141827
+		"disabled_border": Color(1.0, 1.0, 1.0, 0.08),
 		"shadow": Color(0.000, 0.000, 0.000, 0.45),
 	},
 	{
@@ -82,9 +84,11 @@ const TABLE_THEMES: Array[Dictionary] = [
 		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0),
 		"success": Color(0.216, 0.851, 0.604, 1.0),
 		"text_primary": Color(0.945, 0.976, 0.961, 1.0),
-		"text_secondary": Color(0.663, 0.816, 0.749, 1.0),
-		"text_muted": Color(0.478, 0.635, 0.565, 1.0),
-		"text_disabled": Color(0.322, 0.451, 0.396, 1.0),
+		"text_secondary": Color(189.0 / 255.0, 217.0 / 255.0, 204.0 / 255.0, 1.0), # #BDD9CC bright on green felt
+		"text_muted": Color(130.0 / 255.0, 168.0 / 255.0, 150.0 / 255.0, 1.0), # #82A896 readable muted
+		"text_disabled": Color(130.0 / 255.0, 168.0 / 255.0, 150.0 / 255.0, 1.0), # #82A896
+		"disabled_bg": Color(19.0 / 255.0, 43.0 / 255.0, 33.0 / 255.0, 1.0), # #132B21
+		"disabled_border": Color(130.0 / 255.0, 168.0 / 255.0, 150.0 / 255.0, 0.25),
 		"shadow": Color(0.000, 0.025, 0.015, 0.44),
 	},
 	{
@@ -117,8 +121,10 @@ const TABLE_THEMES: Array[Dictionary] = [
 		"success": Color(0.216, 0.851, 0.604, 1.0),
 		"text_primary": Color(0.992, 0.949, 0.957, 1.0),
 		"text_secondary": Color(0.835, 0.667, 0.710, 1.0),
-		"text_muted": Color(0.620, 0.451, 0.498, 1.0),
-		"text_disabled": Color(0.455, 0.314, 0.357, 1.0),
+		"text_muted": Color(0.690, 0.514, 0.561, 1.0),
+		"text_disabled": Color(158.0 / 255.0, 116.0 / 255.0, 128.0 / 255.0, 1.0), # #9E7480 legible on wine
+		"disabled_bg": Color(34.0 / 255.0, 16.0 / 255.0, 23.0 / 255.0, 1.0), # #221017
+		"disabled_border": Color(1.0, 1.0, 1.0, 0.10),
 		"shadow": Color(0.035, 0.004, 0.016, 0.48),
 	},
 	{
@@ -150,9 +156,11 @@ const TABLE_THEMES: Array[Dictionary] = [
 		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0),
 		"success": Color(0.216, 0.851, 0.604, 1.0),
 		"text_primary": Color(0.945, 0.965, 1.000, 1.0),
-		"text_secondary": Color(0.608, 0.690, 0.847, 1.0),
-		"text_muted": Color(0.420, 0.506, 0.667, 1.0),
-		"text_disabled": Color(0.294, 0.365, 0.502, 1.0),
+		"text_secondary": Color(0.651, 0.733, 0.882, 1.0),
+		"text_muted": Color(0.486, 0.576, 0.741, 1.0),
+		"text_disabled": Color(107.0 / 255.0, 127.0 / 255.0, 166.0 / 255.0, 1.0), # #6B7FA6 legible on navy
+		"disabled_bg": Color(18.0 / 255.0, 27.0 / 255.0, 49.0 / 255.0, 1.0), # #121B31
+		"disabled_border": Color(1.0, 1.0, 1.0, 0.10),
 		"shadow": Color(0.008, 0.016, 0.055, 0.45),
 	},
 	{
@@ -183,10 +191,14 @@ const TABLE_THEMES: Array[Dictionary] = [
 		"danger": Color(0.882, 0.114, 0.282, 1.0),
 		"text_on_coral": Color(1.000, 1.000, 1.000, 1.0),
 		"success": Color(0.020, 0.588, 0.412, 1.0),
-		"text_primary": Color(0.094, 0.102, 0.271, 1.0),
+		"text_primary": Color(21.0 / 255.0, 24.0 / 255.0, 46.0 / 255.0, 1.0), # #15182E
 		"text_secondary": Color(0.282, 0.306, 0.427, 1.0),
 		"text_muted": Color(0.412, 0.443, 0.561, 1.0),
-		"text_disabled": Color(0.600, 0.627, 0.725, 1.0),
+		"text_disabled": Color(142.0 / 255.0, 149.0 / 255.0, 173.0 / 255.0, 1.0), # #8E95AD
+		"disabled_bg": Color(241.0 / 255.0, 242.0 / 255.0, 247.0 / 255.0, 1.0), # #F1F2F7
+		"disabled_border": Color(21.0 / 255.0, 24.0 / 255.0, 46.0 / 255.0, 0.14),
+		"pass_bg_light": Color(228.0 / 255.0, 231.0 / 255.0, 242.0 / 255.0, 1.0), # #E4E7F2
+		"pass_border_light": Color(180.0 / 255.0, 188.0 / 255.0, 212.0 / 255.0, 1.0), # #B4BCD4
 		"shadow": Color(0.094, 0.102, 0.271, 0.11),
 	},
 ]
@@ -379,9 +391,15 @@ func _find_theme(list: Array[Dictionary], theme_id: String):
 	return null
 
 
-func vibrate_tap(duration_ms: int = 10) -> void:
+func vibrate_tap(duration_ms: int = 10, amplitude: float = -1.0) -> void:
+	var motion := get_node_or_null("/root/Motion")
+	if motion != null:
+		motion.call("haptic", duration_ms, amplitude)
+		return
+	if DisplayServer.get_name() == "headless":
+		return
 	if OS.has_feature("mobile") or OS.get_name() == "Android":
-		Input.vibrate_handheld(duration_ms)
+		Input.vibrate_handheld(duration_ms, amplitude)
 
 
 func apply_safe_margins(
@@ -393,28 +411,18 @@ func apply_safe_margins(
 ) -> void:
 	if margin_ctrl == null:
 		return
-	var inset_l := 0
-	var inset_t := 0
-	var inset_r := 0
-	var inset_b := 0
-
-	var win := Vector2(DisplayServer.window_get_size())
-	var safe := DisplayServer.get_display_safe_area()
-	var vp := margin_ctrl.get_viewport_rect().size
-	if vp.x <= 1.0:
-		vp = Vector2(960.0, 440.0)
-	if win.x > 0.0 and win.y > 0.0 and safe.size.x > 0 and safe.size.y > 0:
-		var sx := vp.x / win.x
-		var sy := vp.y / win.y
-		inset_l = clampi(int(round(float(safe.position.x) * sx)), 0, 38)
-		inset_t = clampi(int(round(float(safe.position.y) * sy)), 0, 28)
-		inset_r = clampi(int(round(float(int(win.x) - (safe.position.x + safe.size.x)) * sx)), 0, 38)
-		inset_b = clampi(int(round(float(int(win.y) - (safe.position.y + safe.size.y)) * sy)), 0, 28)
-
-	margin_ctrl.add_theme_constant_override("margin_left", base_left + inset_l)
-	margin_ctrl.add_theme_constant_override("margin_top", base_top + inset_t)
-	margin_ctrl.add_theme_constant_override("margin_right", base_right + inset_r)
-	margin_ctrl.add_theme_constant_override("margin_bottom", base_bottom + inset_b)
+	var vm := get_node_or_null("/root/ViewportManager")
+	if vm != null:
+		var insets: Dictionary = vm.call("get_logical_safe_insets", margin_ctrl.get_viewport())
+		margin_ctrl.add_theme_constant_override("margin_left", maxi(base_left, int(insets["left"])))
+		margin_ctrl.add_theme_constant_override("margin_top", maxi(base_top, int(insets["top"])))
+		margin_ctrl.add_theme_constant_override("margin_right", maxi(base_right, int(insets["right"])))
+		margin_ctrl.add_theme_constant_override("margin_bottom", maxi(base_bottom, int(insets["bottom"])))
+		return
+	margin_ctrl.add_theme_constant_override("margin_left", base_left)
+	margin_ctrl.add_theme_constant_override("margin_top", base_top)
+	margin_ctrl.add_theme_constant_override("margin_right", base_right)
+	margin_ctrl.add_theme_constant_override("margin_bottom", base_bottom)
 
 
 func apply_table_backdrop(
@@ -423,7 +431,8 @@ func apply_table_backdrop(
 	show_drop_ring: bool = false,
 	drop_ring_center: Vector2 = Vector2(0.5, 0.44),
 	rail_inset: float = 0.036,
-	drop_ring_radius: float = 0.165
+	drop_ring_radius: float = 0.165,
+	show_table_markings: bool = true
 ) -> void:
 	if bg_rect == null:
 		return
@@ -451,15 +460,16 @@ func apply_table_backdrop(
 	var aspect := bg_rect.size.x / maxf(1.0, bg_rect.size.y) if bg_rect.size.y > 1.0 else (960.0 / 440.0)
 	mat.set_shader_parameter("aspect_ratio", aspect)
 	mat.set_shader_parameter("rail_inset", rail_inset)
-	mat.set_shader_parameter("grain_amount", 0.004 if (show_drop_ring and not bool(tt.get("is_light", false))) else 0.0)
-	mat.set_shader_parameter("show_drop_ring", 1.0 if show_drop_ring else 0.0)
+	mat.set_shader_parameter("show_table_markings", 1.0 if show_table_markings else 0.0)
+	mat.set_shader_parameter("grain_amount", 0.004 if (show_table_markings and show_drop_ring and not bool(tt.get("is_light", false))) else 0.0)
+	mat.set_shader_parameter("show_drop_ring", 1.0 if (show_table_markings and show_drop_ring) else 0.0)
 	mat.set_shader_parameter("drop_ring_center", drop_ring_center)
 	mat.set_shader_parameter("drop_ring_radius", drop_ring_radius)
 
 	var t_rail: Color = tt["rail_color"]
 	var t_trim: Color = tt["trim_color"]
 	var t_edge: Color = tt["bg_primary"]
-	var t_center: Color = tt["bg_spotlight"] if show_drop_ring else tt["bg_primary"].lerp(tt["bg_spotlight"], 0.65)
+	var t_center: Color = tt["bg_spotlight"] if show_drop_ring else (tt["bg_secondary"] if not show_table_markings else tt["bg_primary"].lerp(tt["bg_spotlight"], 0.65))
 
 	var c_rail: Variant = mat.get_shader_parameter("rail_color")
 	var c_trim: Variant = mat.get_shader_parameter("trim_color")
@@ -497,6 +507,7 @@ func apply_mini_table_preview(rect: ColorRect, tt: Dictionary) -> void:
 	mat.set_shader_parameter("felt_center", tt["bg_spotlight"])
 	mat.set_shader_parameter("aspect_ratio", 1.7)
 	mat.set_shader_parameter("rail_inset", 0.08)
+	mat.set_shader_parameter("show_table_markings", 1.0)
 	mat.set_shader_parameter("grain_amount", 0.0)
 	mat.set_shader_parameter("show_drop_ring", 1.0)
 	mat.set_shader_parameter("drop_ring_center", Vector2(0.5, 0.5))
@@ -591,8 +602,8 @@ func style_button(
 	var hover_target: Color = tt.get("bg_hover", bg.lightened(0.08))
 	var hover_bg := bg.darkened(0.05) if is_light and bg.get_luminance() > 0.7 else bg.lerp(hover_target, 0.70)
 	var press_bg := bg.darkened(0.10)
-	var dis_bg := bg.lerp(tt["bg_primary"], 0.48)
-	dis_bg.a = minf(bg.a, 0.75)
+	var dis_bg: Color = tt.get("disabled_bg", bg.lerp(tt["bg_primary"], 0.48))
+	var dis_border: Color = tt.get("disabled_border", tt.get("border", Color.TRANSPARENT))
 
 	var hover_border: Color = border.lightened(0.15) if border != Color.TRANSPARENT else tt.get("border_elevated", Color(1, 1, 1, 0.12))
 	var hover_border_w := maxi(border_w, 1) if hover_border != Color.TRANSPARENT else border_w
@@ -603,7 +614,7 @@ func style_button(
 	var hover_sb := make_stylebox(hover_bg, hover_border, radius, hover_border_w, shadow_sz + 1)
 	var press_sb := make_stylebox(press_bg, border, radius, border_w, maxi(0, shadow_sz - 3), Vector2(0.0, 1.0))
 	var focus_sb := make_stylebox(bg, focus_border, radius, focus_border_w, shadow_sz)
-	var dis_sb := make_stylebox(dis_bg, tt.get("border", Color.TRANSPARENT), radius, 1 if border_w > 0 else 0, 0)
+	var dis_sb := make_stylebox(dis_bg, dis_border, radius, 1, 0)
 	if btn.custom_minimum_size.y > 0.0 and btn.custom_minimum_size.y <= 38.0:
 		for sb in [normal_sb, hover_sb, press_sb, focus_sb, dis_sb]:
 			sb.content_margin_left = 10.0

@@ -2,6 +2,7 @@ extends Node
 ## Shared motion timing, reduced-motion state, and reusable UI micro-interaction helpers.
 
 signal reduced_motion_changed(enabled: bool)
+signal haptics_enabled_changed(enabled: bool)
 
 const SETTINGS_PATH := "user://settings.cfg"
 const PREFS_SECTION := "prefs"
@@ -18,6 +19,7 @@ const DUR_BLUFF_REVEAL := 0.60
 const DUR_NOTIFICATION_ENTER := 0.22
 
 var reduced_motion: bool = false
+var haptics_enabled: bool = true
 
 
 func _ready() -> void:
@@ -28,12 +30,14 @@ func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		reduced_motion = bool(cfg.get_value(PREFS_SECTION, "reduced_motion", false))
+		haptics_enabled = bool(cfg.get_value(PREFS_SECTION, "haptics_enabled", true))
 
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value(PREFS_SECTION, "reduced_motion", reduced_motion)
+	cfg.set_value(PREFS_SECTION, "haptics_enabled", haptics_enabled)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -48,6 +52,28 @@ func set_reduced_motion(enabled: bool) -> void:
 func toggle_reduced_motion() -> bool:
 	set_reduced_motion(not reduced_motion)
 	return reduced_motion
+
+
+func set_haptics_enabled(enabled: bool) -> void:
+	if haptics_enabled == enabled:
+		return
+	haptics_enabled = enabled
+	save_settings()
+	haptics_enabled_changed.emit(haptics_enabled)
+
+
+func toggle_haptics() -> bool:
+	set_haptics_enabled(not haptics_enabled)
+	return haptics_enabled
+
+
+func haptic(duration_ms: int, amplitude: float = -1.0) -> void:
+	if not haptics_enabled:
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	if OS.has_feature("mobile") or OS.get_name() == "Android":
+		Input.vibrate_handheld(duration_ms, amplitude)
 
 
 func duration(base_sec: float) -> float:
@@ -79,7 +105,7 @@ func attach_button_feedback(btn: Control, haptic_ms: int = 8) -> void:
 		btn.pivot_offset = btn.size * 0.5
 		var tm := get_node_or_null("/root/ThemeManager")
 		if tm != null:
-			tm.call("vibrate_tap", haptic_ms)
+			tm.call("vibrate_tap", haptic_ms, 0.35)
 		_kill_meta_tween(btn, "_scale_tw")
 		if reduced_motion:
 			btn.scale = Vector2(0.985, 0.985)

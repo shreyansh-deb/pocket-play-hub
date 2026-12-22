@@ -44,6 +44,13 @@ func _draw() -> void:
 				o + Vector2(0.82, 0.28) * s,
 			])
 			draw_polyline(pts, icon_color, stroke, true)
+		"back":
+			var bpts := PackedVector2Array([
+				o + Vector2(0.66, 0.20) * s,
+				o + Vector2(0.32, 0.50) * s,
+				o + Vector2(0.66, 0.80) * s,
+			])
+			draw_polyline(bpts, icon_color, maxf(1.8, stroke * 1.1), true)
 		"play":
 			var tri := PackedVector2Array([
 				o + Vector2(0.26, 0.18) * s,
@@ -98,3 +105,27 @@ func _draw() -> void:
 			draw_colored_polygon(body, icon_color)
 			draw_line(o + Vector2(0.66, 0.36) * s, o + Vector2(0.86, 0.64) * s, icon_color, stroke, true)
 			draw_line(o + Vector2(0.86, 0.36) * s, o + Vector2(0.66, 0.64) * s, icon_color, stroke, true)
+		"history":
+			var hc := o + Vector2(0.50, 0.50) * s
+			draw_arc(hc, s * 0.37, 0.0, TAU, 24, icon_color, stroke, true)
+			draw_line(hc, o + Vector2(0.50, 0.28) * s, icon_color, stroke, true)
+			draw_line(hc, o + Vector2(0.68, 0.56) * s, icon_color, stroke, true)
+		"refresh":
+			var rc := o + Vector2(0.50, 0.50) * s
+			draw_arc(rc, s * 0.34, deg_to_rad(30.0), deg_to_rad(320.0), 20, icon_color, stroke, true)
+			var tip := rc + Vector2(cos(deg_to_rad(320.0)), sin(deg_to_rad(320.0))) * (s * 0.34)
+			var apts := PackedVector2Array([tip + Vector2(-0.18, -0.02) * s, tip + Vector2(0.06, 0.06) * s, tip + Vector2(0.04, -0.20) * s])
+			draw_colored_polygon(apts, icon_color)
+		"copy":
+			draw_rect(Rect2(o + Vector2(0.32, 0.20) * s, Vector2(0.46, 0.50) * s), icon_color, false, stroke)
+			draw_line(o + Vector2(0.20, 0.34) * s, o + Vector2(0.20, 0.80) * s, icon_color, stroke, true)
+			draw_line(o + Vector2(0.20, 0.80) * s, o + Vector2(0.64, 0.80) * s, icon_color, stroke, true)
+		"qr":
+			var qm := s * 0.14
+			var bs := s * 0.32
+			draw_rect(Rect2(o + Vector2(qm, qm), Vector2(bs, bs)), icon_color, false, stroke)
+			draw_rect(Rect2(o + Vector2(s - qm - bs, qm), Vector2(bs, bs)), icon_color, false, stroke)
+			draw_rect(Rect2(o + Vector2(qm, s - qm - bs), Vector2(bs, bs)), icon_color, false, stroke)
+			draw_rect(Rect2(o + Vector2(0.56, 0.56) * s, Vector2(0.12, 0.12) * s), icon_color, true)
+			draw_rect(Rect2(o + Vector2(0.72, 0.72) * s, Vector2(0.12, 0.12) * s), icon_color, true)
+			draw_rect(Rect2(o + Vector2(0.56, 0.72) * s, Vector2(0.10, 0.10) * s), icon_color, true)

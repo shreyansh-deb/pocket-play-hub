@@ -38,9 +38,9 @@ layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="TopBarHBox" type="HBoxContainer" parent="SafeMargin/MainVBox"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="BrandHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/TopBarHBox"]
 layout_mode = 2
@@ -110,7 +110,7 @@ size_flags_vertical = 4
 theme_override_font_sizes/font_size = 14
 text = "Themes"
 
-[node name="ContentHBox" type="HBoxContainer" parent="SafeMargin/MainVBox"]
+[node name="ContentHBox" type="BoxContainer" parent="SafeMargin/MainVBox"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 14
@@ -138,28 +138,29 @@ expand_mode = 1
 
 [node name="HeroMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/HeroCard"]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
 
 [node name="HeroVBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
+alignment = 1
 
 [node name="SelectedGameTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 26
 text = "Bluff"
 
 [node name="SelectedGameDesc" type="Label" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "Play face-down claims, catch lies, empty your hand."
 autowrap_mode = 3
 
 [node name="HeroFanHost" type="Control" parent="SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox"]
-custom_minimum_size = Vector2(236, 152)
+custom_minimum_size = Vector2(220, 146)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -189,10 +190,10 @@ size_flags_stretch_ratio = 0.58
 
 [node name="SetupMargin" type="MarginContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard"]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
 
 [node name="SetupVBox" type="VBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin"]
 layout_mode = 2
@@ -202,22 +203,22 @@ theme_override_constants/separation = 12
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="RulesHeaderHBox" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox"]
+[node name="RulesHeaderHBox" type="BoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="RulesTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox"]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "Rules"
 
 [node name="RuleSummaryLabel" type="Label" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 13
-text = "Free lead on clear • Anyone calls"
+theme_override_font_sizes/font_size = 11
+text = "Free lead on clear · Anyone calls"
 horizontal_alignment = 2
 vertical_alignment = 1
 clip_text = true
@@ -231,10 +232,10 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="DecksTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow"]
-custom_minimum_size = Vector2(74, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 14
 text = "Decks"
 
 [node name="DecksPillRow" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow"]
@@ -247,10 +248,10 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="PlayersTitle" type="Label" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow"]
-custom_minimum_size = Vector2(74, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 14
 text = "Players"
 
 [node name="PlayersPillRow" type="HBoxContainer" parent="SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow"]
@@ -363,7 +364,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Apply"
 
-[node name="CallerRow" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+[node name="CallerRow" type="BoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
@@ -385,7 +386,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Next Only"
 
-[node name="PassRow" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+[node name="PassRow" type="BoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
@@ -407,7 +408,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Off"
 
-[node name="SeqRow" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+[node name="SeqRow" type="BoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
@@ -429,7 +430,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "A–K order"
 
-[node name="MaxRow" type="HBoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
+[node name="MaxRow" type="BoxContainer" parent="CustomRulesOverlay/Center/CustomModalPanel/CustomModalMargin/CustomVBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
@@ -506,12 +507,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "Card style"
 
-[node name="CardPreviewsHBox" type="HBoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
+[node name="CardPreviewsHBox" type="BoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="PrefsRowHBox" type="HBoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
+[node name="PrefsRowHBox" type="BoxContainer" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
@@ -535,3 +536,10 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
 text = "FPS overlay: Off"
+
+[node name="ModalHapticsToggle" type="Button" parent="CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/PrefsRowHBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "Haptics: On"

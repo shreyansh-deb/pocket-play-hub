@@ -14,16 +14,17 @@ config/icon="res://icon.png"
 
 GameRegistry="*res://hub/autoload/GameRegistry.gd"
 ThemeManager="*res://hub/autoload/ThemeManager.gd"
+ViewportManager="*res://hub/autoload/ViewportManager.gd"
 Motion="*res://hub/autoload/Motion.gd"
 NetworkManager="*res://hub/autoload/NetworkManager.gd"
 
 [display]
 
-window/size/viewport_width=960
-window/size/viewport_height=440
+window/size/viewport_width=412
+window/size/viewport_height=915
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=4
+window/handheld/orientation=6
 
 [input_devices]
 
