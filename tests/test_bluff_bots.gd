@@ -1,12 +1,16 @@
 extends SceneTree
-## Headless strategic bot AI verification suite (PRD Section 6 acceptance criteria).
-## Verifies mathematical catches, pass-then-play contradiction, cumulative math traps,
-## BotMemory reputation/cooldown, and 12 full 4-player simulated matches.
+## Headless Bluff Bot AI v3.0 quantitative verification suite:
+## 1) Zero-Peeking Sandbox proof
+## 2) 1-Card challenge rate (18%-35%) & 3rd repeated-claim catch (>= 60% with 0 copies held)
+## 3) Impossible-count catch rate (>= 95%)
+## 4) Active bot bluff rate (36%-48%) & 0-match follow-up pass rate (<= 65%) across 12 matches
+## 5) Pass-contradiction catch rate (>= 65%)
 
 const BluffConfigScript := preload("res://games/bluff/core/BluffConfig.gd")
 const BluffEngineScript := preload("res://games/bluff/core/BluffEngine.gd")
 const BluffBotAIScript := preload("res://games/bluff/ai/BluffBotAI.gd")
 const BotMemoryScript := preload("res://games/bluff/ai/BotMemory.gd")
+const BluffControllerScript := preload("res://games/bluff/BluffMatchController.gd")
 
 const MAX_TURNS := 2200
 
@@ -21,6 +25,8 @@ var _sim_free_zero_match_turns: int = 0
 var _sim_free_zero_match_passes: int = 0
 var _sim_total_bluff_calls: int = 0
 var _sim_bluffs_caught: int = 0
+var _sim_one_card_plays: int = 0
+var _sim_one_card_calls: int = 0
 
 
 func _init() -> void:
@@ -30,10 +36,12 @@ func _init() -> void:
 
 
 func _run_all() -> void:
-	_test_mathematical_impossibility_calls()
-	_test_cumulative_pile_calls()
-	_test_pass_then_play_trap()
-	_test_bot_memory_reputation_and_cooldown()
+	_test_zero_peeking_sandbox()
+	_test_bot_memory_v3()
+	_test_impossible_count_catch_rate()
+	_test_pass_contradiction_catch_rate()
+	_test_repeat_claim_catch_rate()
+	_test_one_card_challenge_rate()
 
 	var scenarios := [
 		{"name": "1-deck Free-Rank #1", "cfg": BluffConfigScript.create_indian_free_rank(1), "seed": 1001},
@@ -49,29 +57,33 @@ func _run_all() -> void:
 		{"name": "2-deck Sequential #1", "cfg": BluffConfigScript.create_sequential_a_to_k(2), "seed": 4001},
 		{"name": "2-deck Sequential #2", "cfg": BluffConfigScript.create_sequential_a_to_k(2), "seed": 4002},
 	]
-	print("-- Simulation: 12 full 4-player strategic AI matches --")
+	print("-- Simulation: 12 full 4-player v3.0 fair-play AI matches --")
 	for sc in scenarios:
 		_simulate_ai_match(sc["name"], sc["cfg"], int(sc["seed"]))
 
-	var pass_disc_rate := (float(_sim_free_zero_match_passes) / float(maxi(1, _sim_free_zero_match_turns))) * 100.0
+	var pass_rate := (float(_sim_free_zero_match_passes) / float(maxi(1, _sim_free_zero_match_turns))) * 100.0
 	var bluff_rate := (float(_sim_total_bluffs) / float(maxi(1, _sim_total_plays))) * 100.0
 	var catch_acc := (float(_sim_bluffs_caught) / float(maxi(1, _sim_total_bluff_calls))) * 100.0
-	print("[REALISM METRICS] matches=%d/12 plays=%d bluffs=%d (%.1f%%) free_0match_pass=%d/%d (%.1f%%) bluff_calls=%d caught=%d (%.1f%%)" % [
+	var sim_1c_rate := (float(_sim_one_card_calls) / float(maxi(1, _sim_one_card_plays))) * 100.0
+	print("[REALISM METRICS] matches=%d/12 plays=%d bluffs=%d (%.1f%%) free_0match_pass=%d/%d (%.1f%%) bluff_calls=%d caught=%d (%.1f%%) sim_1card_call=%d/%d (%.1f%%)" % [
 		_sim_matches_finished,
 		_sim_total_plays,
 		_sim_total_bluffs,
 		bluff_rate,
 		_sim_free_zero_match_passes,
 		_sim_free_zero_match_turns,
-		pass_disc_rate,
+		pass_rate,
 		_sim_total_bluff_calls,
 		_sim_bluffs_caught,
 		catch_acc,
+		_sim_one_card_calls,
+		_sim_one_card_plays,
+		sim_1c_rate,
 	])
 
 	_assert(_sim_matches_finished == 12, "12/12 matches completed within turn cap")
-	_assert(pass_disc_rate >= 35.0, "Free-Rank 0-match pass discipline %.1f%% >= 35%%" % pass_disc_rate)
-	_assert(bluff_rate >= 12.0 and bluff_rate <= 45.0, "Realistic bluff rate %.1f%% in [12%%, 45%%]" % bluff_rate)
+	_assert(bluff_rate >= 36.0 and bluff_rate <= 48.0, "Active bot bluff rate %.1f%% in [36%%, 48%%]" % bluff_rate)
+	_assert(pass_rate <= 65.0, "Free-Rank 0-match pass rate %.1f%% <= 65%%" % pass_rate)
 
 
 func _assert(cond: bool, msg: String) -> void:
@@ -83,126 +95,264 @@ func _assert(cond: bool, msg: String) -> void:
 		print("FAIL: ", msg)
 
 
-func _test_mathematical_impossibility_calls() -> void:
-	print("-- Test: 100% mathematical impossibility bluff call --")
-	var cfg1 := BluffConfigScript.create_indian_free_rank(1)
-	var bot_hand := [
-		{"instance_id": 12, "rank": 13, "suit": 0},
-		{"instance_id": 25, "rank": 13, "suit": 1},
-		{"instance_id": 38, "rank": 13, "suit": 2},
-	]
-	var pub := {
-		"is_finished": false,
-		"player_order": [1, 2, 3, 4],
-		"hand_counts": {1: 5, 2: 3, 3: 6, 4: 4},
-		"player_hand_counts": {1: 5, 2: 3, 3: 6, 4: 4},
-		"center_pile_count": 2,
-		"pile_count": 2,
-		"pending_winner_id": -1,
-		"passes_since_last_play": [],
-		"passed_players_this_round": [],
-		"last_play": {"player_id": 1, "declared_rank": 13, "count": 2},
-	}
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 777
-	for p in [BluffBotAIScript.Personality.CAUTIOUS, BluffBotAIScript.Personality.AGGRESSIVE, BluffBotAIScript.Personality.UNPREDICTABLE]:
-		var called := BluffBotAIScript.choose_bluff_call(2, bot_hand, pub, cfg1, p, rng)
-		_assert(called, "Personality %d calls 100%% on 3+2>4 Kings" % p)
-
-
-func _test_cumulative_pile_calls() -> void:
-	print("-- Test: Cumulative active-rank pile & per-player play detection --")
+func _test_zero_peeking_sandbox() -> void:
+	print("-- Test 1: Zero-Peeking Sandbox proof --")
 	var cfg1 := BluffConfigScript.create_indian_free_rank(1)
 	var eng := BluffEngineScript.new()
-	eng.setup_match([1, 2, 3], cfg1, 888)
+	eng.setup_match([1, 2, 3, 4], cfg1, 1337)
 	var h1 := eng.get_player_hand(1)
-	var h2 := eng.get_player_hand(2)
-	var h3 := eng.get_player_hand(3)
-	eng.play_cards(1, [h1[0]["instance_id"], h1[1]["instance_id"]], 13)
-	eng.play_cards(2, [h2[0]["instance_id"]], 13)
-	eng.play_cards(3, [h3[0]["instance_id"]], 13)
-	eng.play_cards(1, [h1[2]["instance_id"]], 13)
-	var pub := eng.get_public_state()
-	_assert(int(pub.get("active_rank_pile_count", 0)) == 5, "Engine tracks active_rank_pile_count=5")
-	_assert(int(pub.get("player_claimed_this_round", {}).get(1, 0)) == 3, "Engine tracks P1 player_claimed_this_round=3")
+	eng.play_cards(1, [h1[0]["instance_id"]], 7)
+	var turn_log := [{"type": "PLAY", "seat": 1, "claimed_rank": 7, "count": 1, "was_free_lead": true, "round": 1}]
+	var own_hand_2 := eng.get_player_hand(2)
+	var pub_a := eng.get_public_state()
+	var obs_a := BluffControllerScript.build_bot_observation(2, own_hand_2, pub_a, cfg1, turn_log, true, true)
+	var obs_turn_a := BluffControllerScript.build_bot_observation(2, own_hand_2, pub_a, cfg1, turn_log, true, false)
 
-	var bot_hand_2_kings := [
+	# Verify observation exposes ZERO hidden fields
+	_assert(not obs_a.has("hands") and not obs_a.has("pile_cards") and not obs_a.has("center_pile"), "BotObservation strips hidden hands and pile cards")
+
+	# Mutate opponents' hidden hands and center_pile card identities inside BluffEngine!
+	for other_pid in [1, 3, 4]:
+		for card_obj in eng.hands[other_pid]:
+			card_obj.rank = 13
+			card_obj.suit = 3
+	for pile_card in eng.center_pile:
+		pile_card.rank = 12
+		pile_card.suit = 2
+
+	var pub_b := eng.get_public_state()
+	var obs_b := BluffControllerScript.build_bot_observation(2, eng.get_player_hand(2), pub_b, cfg1, turn_log, true, true)
+	var obs_turn_b := BluffControllerScript.build_bot_observation(2, eng.get_player_hand(2), pub_b, cfg1, turn_log, true, false)
+
+	for p in [BluffBotAIScript.Personality.CAUTIOUS, BluffBotAIScript.Personality.AGGRESSIVE, BluffBotAIScript.Personality.UNPREDICTABLE]:
+		var rng_a := RandomNumberGenerator.new()
+		rng_a.seed = 4242 + p
+		var rng_b := RandomNumberGenerator.new()
+		rng_b.seed = 4242 + p
+		var call_a := BluffBotAIScript.choose_bluff_call_from_observation(obs_a, p, rng_a, BotMemoryScript.new(2))
+		var call_b := BluffBotAIScript.choose_bluff_call_from_observation(obs_b, p, rng_b, BotMemoryScript.new(2))
+		_assert(call_a == call_b, "Zero-peeking call decision identical for persona %d after mutating hidden cards" % p)
+
+		var rng_ta := RandomNumberGenerator.new()
+		rng_ta.seed = 9191 + p
+		var rng_tb := RandomNumberGenerator.new()
+		rng_tb.seed = 9191 + p
+		var act_a := BluffBotAIScript.choose_turn_action_from_observation(obs_turn_a, p, rng_ta, BotMemoryScript.new(2))
+		var act_b := BluffBotAIScript.choose_turn_action_from_observation(obs_turn_b, p, rng_tb, BotMemoryScript.new(2))
+		_assert(str(act_a) == str(act_b), "Zero-peeking turn decision identical for persona %d after mutating hidden cards" % p)
+
+
+func _test_bot_memory_v3() -> void:
+	print("-- Test 2: BotMemory v3.0 rolling window, trust clamps, & resets --")
+	var mem := BotMemoryScript.new(2)
+	mem.reset_from_public_state(2, 1.0, {"player_order": [1, 2, 3, 4]})
+	mem.update_own_hand([{"rank": 7}, {"rank": 7}, {"rank": 9}])
+	_assert(mem.get_own_count(7) == 2 and mem.get_own_count(9) == 1 and mem.get_own_count(1) == 0, "own_count tracks exact rank counts")
+
+	var log: Array = [
+		{"type": "PLAY", "seat": 1, "claimed_rank": 7, "count": 2, "was_free_lead": true},
+		{"type": "PASS", "seat": 3, "active_rank": 7},
+		{"type": "PLAY", "seat": 1, "claimed_rank": 7, "count": 1, "was_free_lead": false},
+	]
+	mem.sync_turn_log(log)
+	_assert(mem.get_pile_claimed(7) == 3, "pile_claimed sums unrevealed claims (=3)")
+	_assert(mem.has_passed_on_rank(3, 7), "passed_on_rank records seat 3 passing on rank 7")
+	var rc := mem.get_recent_claims(1, 7)
+	_assert(int(rc["turns"]) == 2 and int(rc["cards"]) == 3, "recent_rank_claims tracks {turns=2, cards=3}")
+
+	# Caught lying trust +0.10, clamped at +0.25
+	log.append({"type": "REVEAL", "actual_cards": [], "liar_seat": 1, "accused_seat": 1, "taker_seat": 1, "was_bluff": true})
+	mem.sync_turn_log(log)
+	_assert(mem.get_pile_claimed(7) == 0, "pile_claimed resets to 0 on REVEAL")
+	_assert(is_equal_approx(mem.get_actor_trust(1), 0.10), "actor_trust +0.10 when caught lying")
+	log.append({"type": "REVEAL", "actual_cards": [], "liar_seat": 1, "accused_seat": 1, "taker_seat": 1, "was_bluff": true})
+	log.append({"type": "REVEAL", "actual_cards": [], "liar_seat": 1, "accused_seat": 1, "taker_seat": 1, "was_bluff": true})
+	mem.sync_turn_log(log)
+	_assert(is_equal_approx(mem.get_actor_trust(1), 0.25), "actor_trust clamped at +0.25")
+
+	# Proven truthful -0.05, clamped at -0.20
+	for _i in range(6):
+		log.append({"type": "REVEAL", "actual_cards": [], "liar_seat": -1, "accused_seat": 4, "taker_seat": 2, "was_bluff": false})
+	mem.sync_turn_log(log)
+	_assert(is_equal_approx(mem.get_actor_trust(4), -0.20), "actor_trust clamped at -0.20")
+
+	# Clearing passed_on_rank on taker pickup and PILE_CLEARED
+	log.append({"type": "PASS", "seat": 3, "active_rank": 9})
+	mem.sync_turn_log(log)
+	_assert(mem.has_passed_on_rank(3, 9), "passed_on_rank sets seat 3 on rank 9")
+	log.append({"type": "REVEAL", "actual_cards": [], "liar_seat": 4, "accused_seat": 4, "taker_seat": 3, "was_bluff": true})
+	mem.sync_turn_log(log)
+	_assert(not mem.has_passed_on_rank(3, 9), "passed_on_rank clears when seat 3 picks up pile")
+	log.append({"type": "PASS", "seat": 1, "active_rank": 5})
+	log.append({"type": "PILE_CLEARED"})
+	mem.sync_turn_log(log)
+	_assert(not mem.has_passed_on_rank(1, 5), "PILE_CLEARED clears passed_on_rank globally")
+
+
+func _test_impossible_count_catch_rate() -> void:
+	print("-- Test 3: Impossible-count catch rate (>= 95%) --")
+	var cfg1 := BluffConfigScript.create_indian_free_rank(1)
+	var hand_2_kings := [
 		{"instance_id": 500, "rank": 13, "suit": 0},
 		{"instance_id": 501, "rank": 13, "suit": 1},
 	]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 909
-	for p in [BluffBotAIScript.Personality.CAUTIOUS, BluffBotAIScript.Personality.AGGRESSIVE, BluffBotAIScript.Personality.UNPREDICTABLE]:
-		var must_call := BluffBotAIScript.choose_bluff_call(2, bot_hand_2_kings, pub, cfg1, p, rng)
-		_assert(must_call, "Personality %d calls 100%% when accused claimed (3) + bot (2) > 4" % p)
-
-	var balloon_pub := {
-		"is_finished": false,
+	var log := [
+		{"type": "PLAY", "seat": 1, "claimed_rank": 13, "count": 2, "was_free_lead": true},
+		{"type": "PLAY", "seat": 3, "claimed_rank": 13, "count": 1, "was_free_lead": false},
+	]
+	var pub := {
 		"player_order": [1, 2, 3, 4],
-		"hand_counts": {1: 6, 2: 6, 3: 6, 4: 6},
-		"player_hand_counts": {1: 6, 2: 6, 3: 6, 4: 6},
-		"center_pile_count": 6,
-		"pile_count": 6,
-		"active_rank_pile_count": 6,
-		"player_claimed_this_round": {1: 2, 3: 2, 4: 2},
-		"pending_winner_id": -1,
-		"passes_since_last_play": [],
-		"passed_players_this_round": [],
-		"last_play": {"player_id": 3, "declared_rank": 13, "count": 2},
+		"public_hand_counts": {1: 5, 2: 2, 3: 6, 4: 4},
+		"pile_count": 3,
+		"last_play": {"player_id": 3, "declared_rank": 13, "count": 1},
 	}
-	var calls := 0
-	for _trial in range(40):
-		if BluffBotAIScript.choose_bluff_call(2, bot_hand_2_kings, balloon_pub, cfg1, BluffBotAIScript.Personality.CAUTIOUS, rng):
-			calls += 1
-	_assert(calls >= 30, "Nova (Calculated) sharply escalates on ballooning 1-deck pile (called %d/40)" % calls)
+	var obs := BluffControllerScript.build_bot_observation(2, hand_2_kings, pub, cfg1, log, false, true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var trials := 300
+	var caught := 0
+	for _i in range(trials):
+		var pers := _i % 3
+		if BluffBotAIScript.choose_bluff_call_from_observation(obs, pers, rng, BotMemoryScript.new(2)):
+			caught += 1
+	var rate := (float(caught) / float(trials)) * 100.0
+	print("  Impossible pile count catch rate: %d/%d (%.1f%%)" % [caught, trials, rate])
+	_assert(rate >= 95.0, "Impossible-count catch rate %.1f%% >= 95%%" % rate)
+
+	# Single-play impossibility: 3 held + 2 played > 4 -> 100%
+	var hand_3_kings := hand_2_kings + [{"instance_id": 502, "rank": 13, "suit": 2}]
+	var log_single := [{"type": "PLAY", "seat": 1, "claimed_rank": 13, "count": 2, "was_free_lead": true}]
+	var pub_single := {
+		"player_order": [1, 2, 3, 4],
+		"public_hand_counts": {1: 5, 2: 3, 3: 6, 4: 4},
+		"pile_count": 2,
+		"last_play": {"player_id": 1, "declared_rank": 13, "count": 2},
+	}
+	var obs_single := BluffControllerScript.build_bot_observation(2, hand_3_kings, pub_single, cfg1, log_single, true, true)
+	var caught_single := 0
+	for _j in range(60):
+		if BluffBotAIScript.choose_bluff_call_from_observation(obs_single, _j % 3, rng, BotMemoryScript.new(2)):
+			caught_single += 1
+	_assert(caught_single == 60, "Impossible single play (3+2>4) catches 60/60 (100%%)")
 
 
-func _test_pass_then_play_trap() -> void:
-	print("-- Test: Pass-then-play contradiction trap --")
+func _test_pass_contradiction_catch_rate() -> void:
+	print("-- Test 4: Pass-contradiction catch rate (>= 65%) --")
+	var cfg1 := BluffConfigScript.create_indian_free_rank(1)
+	var bot_hand_zero := [{"instance_id": 1, "rank": 2, "suit": 0}, {"instance_id": 2, "rank": 4, "suit": 1}, {"instance_id": 3, "rank": 9, "suit": 2}, {"instance_id": 4, "rank": 11, "suit": 3}, {"instance_id": 5, "rank": 12, "suit": 0}, {"instance_id": 6, "rank": 13, "suit": 1}]
+	var log := [
+		{"type": "PLAY", "seat": 1, "claimed_rank": 7, "count": 1, "was_free_lead": true},
+		{"type": "PASS", "seat": 2, "active_rank": 7},
+		{"type": "PLAY", "seat": 2, "claimed_rank": 7, "count": 1, "was_free_lead": false},
+	]
+	var pub := {
+		"player_order": [1, 2, 3, 4],
+		"public_hand_counts": {1: 8, 2: 7, 3: 6, 4: 8},
+		"pile_count": 2,
+		"last_play": {"player_id": 2, "declared_rank": 7, "count": 1},
+	}
+	var obs := BluffControllerScript.build_bot_observation(3, bot_hand_zero, pub, cfg1, log, false, true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31415
+	var trials := 300
+	var caught := 0
+	for _i in range(trials):
+		if BluffBotAIScript.choose_bluff_call_from_observation(obs, _i % 3, rng, BotMemoryScript.new(3)):
+			caught += 1
+	var rate := (float(caught) / float(trials)) * 100.0
+	print("  Pass-contradiction catch rate: %d/%d (%.1f%%)" % [caught, trials, rate])
+	_assert(rate >= 65.0, "Pass-contradiction catch rate %.1f%% >= 65%%" % rate)
+
+
+func _test_repeat_claim_catch_rate() -> void:
+	print("-- Test 5: 3rd repeated claim catch rate (>= 60% with 0 copies held) --")
+	var cfg1 := BluffConfigScript.create_indian_free_rank(1)
+	var hand_zero := [
+		{"instance_id": 1, "rank": 2, "suit": 0},
+		{"instance_id": 2, "rank": 4, "suit": 1},
+		{"instance_id": 3, "rank": 6, "suit": 2},
+		{"instance_id": 4, "rank": 9, "suit": 3},
+		{"instance_id": 5, "rank": 11, "suit": 0},
+		{"instance_id": 6, "rank": 12, "suit": 1},
+	]
+	var log := [
+		{"type": "PLAY", "seat": 1, "claimed_rank": 7, "count": 1, "was_free_lead": true},
+		{"type": "PASS", "seat": 2, "active_rank": 7},
+		{"type": "PLAY", "seat": 1, "claimed_rank": 7, "count": 1, "was_free_lead": false},
+		{"type": "PASS", "seat": 3, "active_rank": 7},
+		{"type": "PLAY", "seat": 1, "claimed_rank": 7, "count": 1, "was_free_lead": false},
+	]
+	var pub := {
+		"player_order": [1, 2, 3, 4],
+		"public_hand_counts": {1: 6, 2: 6, 3: 6, 4: 6},
+		"pile_count": 3,
+		"last_play": {"player_id": 1, "declared_rank": 7, "count": 1},
+	}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 27182
+	var trials := 300
+	var caught := 0
+	for _i in range(trials):
+		var obs := BluffControllerScript.build_bot_observation(4, hand_zero, pub, cfg1, log, false, true)
+		if BluffBotAIScript.choose_bluff_call_from_observation(obs, _i % 3, rng, BotMemoryScript.new(4)):
+			caught += 1
+	var rate := (float(caught) / float(trials)) * 100.0
+	print("  3rd repeated-claim catch rate (0 copies held): %d/%d (%.1f%%)" % [caught, trials, rate])
+	_assert(rate >= 60.0, "3rd repeated claim catch rate %.1f%% >= 60%%" % rate)
+
+
+func _test_one_card_challenge_rate() -> void:
+	print("-- Test 6: 1-card play table challenge rate (18%-35%) --")
 	var cfg1 := BluffConfigScript.create_indian_free_rank(1)
 	var eng := BluffEngineScript.new()
-	eng.setup_match([1, 2, 3], cfg1, 612)
-	var h1 := eng.get_player_hand(1)
-	var h2 := eng.get_player_hand(2)
-	var h3 := eng.get_player_hand(3)
-
-	# P1 leads 7, P2 passes on 7, P3 follows 7, P1 plays 7, P2 now plays 7 (contradiction!)
-	eng.play_cards(1, [h1[0]["instance_id"]], 7)
-	eng.pass_turn(2)
-	var pub_after_pass := eng.get_public_state()
-	_assert((pub_after_pass.get("passed_players_this_round", []) as Array).has(2), "Engine records P2 in passed_players_this_round")
-
-	eng.play_cards(3, [h3[0]["instance_id"]], 7)
-	eng.play_cards(1, [h1[1]["instance_id"]], 7)
-	eng.play_cards(2, [h2[0]["instance_id"]], 7)
-	var pub := eng.get_public_state()
-	_assert((pub.get("passed_players_this_round", []) as Array).has(2), "P2 remains in passed_players_this_round across subsequent plays before clear")
-
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 444
-	for p in [BluffBotAIScript.Personality.CAUTIOUS, BluffBotAIScript.Personality.AGGRESSIVE, BluffBotAIScript.Personality.UNPREDICTABLE]:
-		var must_call := BluffBotAIScript.choose_bluff_call(3, eng.get_player_hand(3), pub, cfg1, p, rng)
-		_assert(must_call, "Personality %d catches P2 100%% on pass-then-play contradiction" % p)
+	rng.seed = 80808
+	var total_1c := 0
+	var challenged_1c := 0
+	var personalities := {
+		2: BluffBotAIScript.Personality.CAUTIOUS,     # Nova
+		3: BluffBotAIScript.Personality.AGGRESSIVE,   # Raze
+		4: BluffBotAIScript.Personality.UNPREDICTABLE,# Koi
+	}
+	# Sample 400 realistic 1-card plays from seat 1 (actor picks a rank held on Free Lead; follow-up has 1 prior card)
+	for trial in range(400):
+		eng.setup_match([1, 2, 3, 4], cfg1, 10000 + trial)
+		var turn_log: Array[Dictionary] = []
+		var h1 := eng.get_player_hand(1)
+		var claimed_r := int(h1[trial % h1.size()]["rank"])
+		var is_free := (trial % 3 == 0)
+		if not is_free:
+			turn_log.append({"type": "PLAY", "seat": 4, "claimed_rank": claimed_r, "count": 1, "was_free_lead": true})
+			eng.play_cards(1, [h1[0]["instance_id"]], claimed_r)
+			turn_log.append({"type": "PLAY", "seat": 1, "claimed_rank": claimed_r, "count": 1, "was_free_lead": false})
+			var pub := eng.get_public_state()
+			pub["pile_count"] = 2 + (trial % 3)
+			pub["center_pile_count"] = pub["pile_count"]
+			var any_call := false
+			for pid in [2, 3, 4]:
+				var obs := BluffControllerScript.build_bot_observation(pid, eng.get_player_hand(pid), pub, cfg1, turn_log, false, true)
+				if BluffBotAIScript.choose_bluff_call_from_observation(obs, int(personalities[pid]), rng, BotMemoryScript.new(pid)):
+					any_call = true
+					break
+			if any_call:
+				challenged_1c += 1
+		else:
+			eng.play_cards(1, [h1[0]["instance_id"]], claimed_r)
+			turn_log.append({"type": "PLAY", "seat": 1, "claimed_rank": claimed_r, "count": 1, "was_free_lead": true})
+			var pub := eng.get_public_state()
+			var any_call := false
+			for pid in [2, 3, 4]:
+				var obs := BluffControllerScript.build_bot_observation(pid, eng.get_player_hand(pid), pub, cfg1, turn_log, true, true)
+				if BluffBotAIScript.choose_bluff_call_from_observation(obs, int(personalities[pid]), rng, BotMemoryScript.new(pid)):
+					any_call = true
+					break
+			if any_call:
+				challenged_1c += 1
+		total_1c += 1
 
-
-func _test_bot_memory_reputation_and_cooldown() -> void:
-	print("-- Test: BotMemory reputation, cooldown, & cleared-card tracking --")
-	var mem := BotMemoryScript.new(2, 0.90)
-	mem.record_self_play([{"rank": 10}, {"rank": 10}])
-	mem.on_pile_cleared()
-	_assert(absf(mem.get_known_cleared(10) - 1.8) < 0.01, "BotMemory adds self-played cards on clear scaled by accuracy")
-
-	mem.on_bluff_resolved(3, 2, true) # bot 2 caught lying
-	_assert(mem.self_caught_cooldown == 2, "Caught lying sets self_caught_cooldown=2")
-	_assert(absf(mem.get_reputation(2) - 0.22) < 0.01, "Caught lying increases reputation by +0.22")
-
-	mem.on_bluff_resolved(3, 1, false) # truthful check (also decays prior rep by 0.85x)
-	_assert(mem.self_caught_cooldown == 1, "Next bluff resolution decrements cooldown to 1")
-	_assert(absf(mem.get_reputation(1) - (-0.16)) < 0.01, "Proven truthful shifts reputation by -0.16")
-
-	mem.on_pile_cleared()
-	_assert(mem.self_caught_cooldown == 0, "Pile clear decrements cooldown to 0")
-	_assert(absf(mem.get_reputation(2) - 0.22 * 0.85 * 0.85) < 0.01, "Round decays reputation by 0.85x")
+	var rate := (float(challenged_1c) / float(total_1c)) * 100.0
+	print("  1-card table challenge rate: %d/%d (%.1f%%)" % [challenged_1c, total_1c, rate])
+	_assert(rate >= 18.0 and rate <= 35.0, "1-card challenge rate %.1f%% in [18%%, 35%%]" % rate)
 
 
 func _simulate_ai_match(label: String, cfg: BluffConfig, match_seed: int) -> void:
@@ -218,11 +368,10 @@ func _simulate_ai_match(label: String, cfg: BluffConfig, match_seed: int) -> voi
 		4: BluffBotAIScript.Personality.CAUTIOUS,     # Nova
 	}
 	var memories: Dictionary = {}
+	var turn_log: Array[Dictionary] = []
 	for pid in player_ids:
-		var pers := int(personalities[pid])
-		var acc := float(BluffBotAIScript.get_profile(pers)["memory_accuracy"])
-		var m := BotMemoryScript.new(pid, acc)
-		m.reset_from_public_state(pid, acc, eng.get_public_state())
+		var m := BotMemoryScript.new(pid, 1.0)
+		m.reset_from_public_state(pid, 1.0, eng.get_public_state())
 		memories[pid] = m
 
 	var rng := RandomNumberGenerator.new()
@@ -236,6 +385,8 @@ func _simulate_ai_match(label: String, cfg: BluffConfig, match_seed: int) -> voi
 	var caught_in_match := 0
 	var illegal_moves := 0
 	var check_bluff_after_play := false
+	var last_was_free_lead := true
+	var last_play_count := 0
 	var is_free_rank := not cfg.uses_sequential_ranks()
 
 	while not eng.is_finished and steps < MAX_TURNS:
@@ -248,13 +399,17 @@ func _simulate_ai_match(label: String, cfg: BluffConfig, match_seed: int) -> voi
 		if check_bluff_after_play and not last_play.is_empty():
 			check_bluff_after_play = false
 			var accused_id: int = int(last_play.get("player_id", -1))
+			if last_play_count == 1:
+				_sim_one_card_plays += 1
 			for pid in player_ids:
 				if pid == accused_id:
 					continue
 				if cfg.bluff_caller_mode == BluffConfigScript.BluffCallerMode.NEXT_PLAYER_ONLY and pid != eng.get_current_player_id():
 					continue
-				var b_hand := eng.get_player_hand(pid)
-				if BluffBotAIScript.choose_bluff_call(pid, b_hand, pub, cfg, int(personalities[pid]), rng, memories[pid]):
+				var obs_c := BluffControllerScript.build_bot_observation(pid, eng.get_player_hand(pid), pub, cfg, turn_log, last_was_free_lead, true)
+				if BluffBotAIScript.choose_bluff_call_from_observation(obs_c, int(personalities[pid]), rng, memories[pid]):
+					if last_play_count == 1:
+						_sim_one_card_calls += 1
 					var call_res := eng.call_bluff(pid)
 					if not call_res.get("ok", false):
 						illegal_moves += 1
@@ -262,8 +417,17 @@ func _simulate_ai_match(label: String, cfg: BluffConfig, match_seed: int) -> voi
 						var wb := bool(call_res.get("was_bluff", false))
 						if wb:
 							caught_in_match += 1
+						turn_log.append({
+							"type": "REVEAL",
+							"actual_cards": (call_res.get("revealed_cards", []) as Array).duplicate(true),
+							"liar_seat": accused_id if wb else -1,
+							"accused_seat": accused_id,
+							"caller_seat": pid,
+							"taker_seat": int(call_res.get("loser_id", -1)),
+							"was_bluff": wb,
+						})
 						for m_var in memories.values():
-							(m_var as BotMemory).on_bluff_resolved(pid, accused_id, wb)
+							(m_var as BotMemory).sync_turn_log(turn_log)
 					_assert(call_res.get("ok", false), "%s step %d call_bluff by P%d valid: %s" % [label, steps, pid, str(call_res)])
 					bluff_calls += 1
 					challenged = true
@@ -284,10 +448,12 @@ func _simulate_ai_match(label: String, cfg: BluffConfig, match_seed: int) -> voi
 			if not has_match_before:
 				_sim_free_zero_match_turns += 1
 
-		var decision := BluffBotAIScript.choose_turn_action(curr_pid, hand, pub, cfg, int(personalities[curr_pid]), rng, memories[curr_pid])
+		var obs_t := BluffControllerScript.build_bot_observation(curr_pid, hand, pub, cfg, turn_log, last_was_free_lead, false)
+		var decision := BluffBotAIScript.choose_turn_action_from_observation(obs_t, int(personalities[curr_pid]), rng, memories[curr_pid])
 		var action := str(decision.get("action", "pass"))
 		var step_res: Dictionary
 		if action == "play":
+			var was_free_now := (eng.center_pile.is_empty() if cfg.uses_sequential_ranks() else (eng.current_declared_rank == 0))
 			var raw_ids: Array = decision.get("instance_ids", [])
 			var ids: Array[int] = []
 			for cid in raw_ids:
@@ -296,8 +462,18 @@ func _simulate_ai_match(label: String, cfg: BluffConfig, match_seed: int) -> voi
 			step_res = eng.play_cards(curr_pid, ids, d_rank)
 			if step_res.get("ok", false):
 				plays_in_match += 1
+				last_was_free_lead = was_free_now
+				last_play_count = ids.size()
+				turn_log.append({
+					"type": "PLAY",
+					"seat": curr_pid,
+					"claimed_rank": d_rank,
+					"count": ids.size(),
+					"was_free_lead": was_free_now,
+				})
+				for m_var in memories.values():
+					(m_var as BotMemory).sync_turn_log(turn_log)
 				var actual_cards: Array = eng.last_play.get("cards", [])
-				(memories[curr_pid] as BotMemory).record_self_play(actual_cards)
 				var is_bluff := false
 				for ac in actual_cards:
 					if int(ac.rank) != d_rank:
@@ -309,10 +485,20 @@ func _simulate_ai_match(label: String, cfg: BluffConfig, match_seed: int) -> voi
 		else:
 			if is_free_rank and req_rank > 0 and not has_match_before and int(pub.get("pending_winner_id", -1)) == -1 and cfg.allow_pass:
 				_sim_free_zero_match_passes += 1
+			var active_r_before := eng.current_declared_rank if eng.current_declared_rank > 0 else -1
+			var was_pending_win := (eng.pending_winner_id != -1)
 			step_res = eng.pass_turn(curr_pid)
-			if step_res.get("ok", false) and bool(step_res.get("pile_cleared", false)):
+			if step_res.get("ok", false):
+				turn_log.append({
+					"type": "PASS",
+					"seat": curr_pid,
+					"active_rank": active_r_before,
+					"is_pending_win_pass": was_pending_win,
+				})
+				if bool(step_res.get("pile_cleared", false)):
+					turn_log.append({"type": "PILE_CLEARED"})
 				for m_var in memories.values():
-					(m_var as BotMemory).on_pile_cleared()
+					(m_var as BotMemory).sync_turn_log(turn_log)
 			check_bluff_after_play = false
 
 		if not step_res.get("ok", false):

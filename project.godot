@@ -6,9 +6,16 @@ config_version=5
 [application]
 
 config/name="Pocket Play Hub"
-run/main_scene="res://hub/scenes/HubMain.tscn"
+run/main_scene="res://hub/scenes/BootSplash.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
-config/icon="res://icon.png"
+config/icon="res://hub/assets/branding/app_icon_512.png"
+run/max_fps=120
+run/low_processor_mode=false
+boot_splash/bg_color=Color(0.0353, 0.0431, 0.0706, 1)
+boot_splash/show_image=true
+boot_splash/image="res://hub/assets/branding/boot_splash_static.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
 
 [autoload]
 
@@ -21,10 +28,13 @@ NetworkManager="*res://hub/autoload/NetworkManager.gd"
 [display]
 
 window/size/viewport_width=412
-window/size/viewport_height=915
+window/size/viewport_height=412
+window/size/window_width_override=412
+window/size/window_height_override=915
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=6
+window/handheld/orientation=5
+window/vsync/vsync_mode=1
 
 [input_devices]
 
@@ -39,3 +49,4 @@ theme/custom="res://hub/theme/hub_theme.tres"
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 textures/canvas_textures/default_texture_filter=1
+environment/defaults/default_clear_color=Color(0.0353, 0.0431, 0.0706, 1)

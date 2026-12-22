@@ -34,12 +34,27 @@ const PILE_LAYER_ANGLES: Array[float] = [
 	-13.5, 11.5, -5.5, 13.5, -11.0, 7.5, -14.0, 9.0,
 ]
 
-const SEAT_AVATAR_COLORS := [
-	Color(0.32, 0.72, 0.96, 1.0),
-	Color(0.95, 0.62, 0.24, 1.0),
-	Color(0.70, 0.45, 0.96, 1.0),
-	Color(0.24, 0.80, 0.62, 1.0),
-]
+class SeatHaloRing extends Control:
+	var halo_color: Color = Color("#FF5A36")
+	var blend: float = 0.0:
+		set(v):
+			blend = clampf(v, 0.0, 1.0)
+			visible = blend > 0.01
+			queue_redraw()
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+
+	func _draw() -> void:
+		if blend <= 0.01:
+			return
+		var c := size * 0.5
+		var base_r := minf(size.x, size.y) * 0.5
+		var r1 := base_r - 1.5
+		var r2 := base_r + 2.8 * blend
+		draw_arc(c, r1, 0.0, TAU, 28, Color(halo_color.r, halo_color.g, halo_color.b, 0.58 * blend), 1.6, true)
+		draw_arc(c, r2, 0.0, TAU, 28, Color(halo_color.r, halo_color.g, halo_color.b, 0.22 * blend), 1.2, true)
 
 @onready var _background: ColorRect = $Background
 @onready var _safe_margin: MarginContainer = $SafeMargin
@@ -141,6 +156,7 @@ var _flight_proxy_pool: Array[CardView] = []
 const MAX_FLIGHT_POOL := 8
 const MAX_REVEAL_POOL := 6
 const REVEAL_VP_SIZE := Vector2i(84, 114)
+const REVEAL_SUPERSAMPLE := 3
 var _last_hand_order_ids: Array[int] = []
 var _was_bluff_reveal: bool = false
 var _suppressed_statuses: Dictionary = {}
@@ -168,6 +184,9 @@ var _phase_fade_tween: Tween = null
 
 # Dual-orientation Portrait 5-Zone Shell (Phase M1)
 var _is_portrait: bool = false
+var _layout_initialized: bool = false
+var _last_layout_vp: Vector2 = Vector2(412.0, 915.0)
+var _flip_seq: int = 0
 var _portrait_shell: VBoxContainer = null
 var _p_zone1: HBoxContainer = null
 var _p_back_slot: CenterContainer = null
@@ -190,6 +209,8 @@ var _p_toast_slot: CenterContainer = null
 var _p_center_stack: VBoxContainer = null
 var _p_phase_pill: PanelContainer = null
 var _p_phase_lbl: Label = null
+var _p_decl_pill: PanelContainer = null
+var _p_decl_pill_sb: StyleBoxFlat = null
 var _p_decl_prefix: Label = null
 var _p_decl_rank: Label = null
 var _p_pile_slot: CenterContainer = null
@@ -203,6 +224,8 @@ var _p_sel_lbl: Label = null
 var _p_hand_scroll_host: Control = null
 var _p_fade_left: TextureRect = null
 var _p_fade_right: TextureRect = null
+var _p_scroll_track: Panel = null
+var _p_scroll_thumb: Panel = null
 var _p_zone5: VBoxContainer = null
 var _p_dock_row1: HBoxContainer = null
 var _p_dock_row2: HBoxContainer = null
@@ -228,10 +251,12 @@ var _p_rank_title: Label = null
 var _p_rank_subtitle: Label = null
 var _p_rank_cancel_btn: Button = null
 var _p_rank_buttons: Array[Button] = []
+var _p_rank_rows: Array[HBoxContainer] = []
 var _rank_sheet_tween: Tween = null
 
 var _match_history: Array[Dictionary] = []
 var _last_pile_count_seen: int = 0
+var _fps_refresh_accum: float = 0.0
 var _history_overlay: ColorRect = null
 var _history_panel: PanelContainer = null
 var _history_margin: MarginContainer = null
@@ -246,6 +271,7 @@ var _history_tween: Tween = null
 
 
 func _ready() -> void:
+	ViewportManager.apply_orientation_for_game("bluff")
 	_controller = BluffMatchController.new()
 	_controller.network_manager = NetworkManager
 	add_child(_controller)
@@ -468,7 +494,7 @@ func _build_portrait_shell() -> void:
 	arena_overlay.add_child(center_holder)
 
 	_p_center_stack = VBoxContainer.new()
-	_p_center_stack.add_theme_constant_override("separation", 12)
+	_p_center_stack.add_theme_constant_override("separation", 14)
 	_p_center_stack.alignment = BoxContainer.ALIGNMENT_CENTER
 	_p_center_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_holder.add_child(_p_center_stack)
@@ -484,37 +510,51 @@ func _build_portrait_shell() -> void:
 	ph_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_p_phase_pill.add_child(ph_pad)
 	_p_phase_lbl = Label.new()
-	_p_phase_lbl.text = "YOUR TURN"
+	_p_phase_lbl.text = "Your turn"
 	_p_phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_p_phase_lbl.add_theme_font_size_override("font_size", 11)
-	if bold != null:
-		_p_phase_lbl.add_theme_font_override("font", bold)
+	if semi != null:
+		_p_phase_lbl.add_theme_font_override("font", semi)
 	_p_phase_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ph_pad.add_child(_p_phase_lbl)
 	_p_center_stack.add_child(_p_phase_pill)
 
+	# Floating glass-tinted declaration pill with 1px vertical specular top rim
+	_p_decl_pill = PanelContainer.new()
+	_p_decl_pill.name = "PortraitDeclarationPill"
+	_p_decl_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_p_decl_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var decl_pad := MarginContainer.new()
+	decl_pad.add_theme_constant_override("margin_left", 14)
+	decl_pad.add_theme_constant_override("margin_right", 14)
+	decl_pad.add_theme_constant_override("margin_top", 5)
+	decl_pad.add_theme_constant_override("margin_bottom", 5)
+	decl_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_p_decl_pill.add_child(decl_pad)
 	var decl_row := HBoxContainer.new()
 	decl_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	decl_row.add_theme_constant_override("separation", 6)
 	decl_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_p_decl_prefix = Label.new()
 	_p_decl_prefix.text = "Free lead"
-	_p_decl_prefix.add_theme_font_size_override("font_size", 15)
+	_p_decl_prefix.add_theme_font_size_override("font_size", 13)
 	if semi != null:
 		_p_decl_prefix.add_theme_font_override("font", semi)
 	_p_decl_prefix.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	decl_row.add_child(_p_decl_prefix)
 	_p_decl_rank = Label.new()
 	_p_decl_rank.text = ""
-	_p_decl_rank.add_theme_font_size_override("font_size", 17)
+	_p_decl_rank.add_theme_font_size_override("font_size", 15)
 	if bold != null:
 		_p_decl_rank.add_theme_font_override("font", bold)
 	_p_decl_rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	decl_row.add_child(_p_decl_rank)
-	_p_center_stack.add_child(decl_row)
+	decl_pad.add_child(decl_row)
+	ThemeManager.attach_specular_rim(_p_decl_pill, 999, 0.18, 0.03)
+	_p_center_stack.add_child(_p_decl_pill)
 
 	_p_pile_slot = CenterContainer.new()
-	_p_pile_slot.custom_minimum_size = Vector2(124, 120)
+	_p_pile_slot.custom_minimum_size = Vector2(130, 122)
 	_p_pile_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_p_pile_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_p_center_stack.add_child(_p_pile_slot)
@@ -528,11 +568,11 @@ func _build_portrait_shell() -> void:
 	_p_pile_count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_p_center_stack.add_child(_p_pile_count_lbl)
 
-	# ZONE 4 — Dedicated Full-Width Player Hand (180px)
+	# ZONE 4 — Dedicated Full-Width Player Hand (184px incl. 3px scroll position bar)
 	_p_zone4 = VBoxContainer.new()
 	_p_zone4.name = "Zone4Hand"
-	_p_zone4.custom_minimum_size = Vector2(0, 180)
-	_p_zone4.add_theme_constant_override("separation", 4)
+	_p_zone4.custom_minimum_size = Vector2(0, 184)
+	_p_zone4.add_theme_constant_override("separation", 3)
 	_p_zone4.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait_shell.add_child(_p_zone4)
 
@@ -591,7 +631,7 @@ func _build_portrait_shell() -> void:
 	_p_hand_scroll_host = Control.new()
 	_p_hand_scroll_host.custom_minimum_size = Vector2(0, 146)
 	_p_hand_scroll_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_p_hand_scroll_host.clip_contents = true
+	_p_hand_scroll_host.clip_contents = false
 	_p_hand_scroll_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_p_zone4.add_child(_p_hand_scroll_host)
 
@@ -599,6 +639,25 @@ func _build_portrait_shell() -> void:
 	_p_fade_right = _make_edge_fade_rect(false)
 	_p_hand_scroll_host.add_child(_p_fade_left)
 	_p_hand_scroll_host.add_child(_p_fade_right)
+
+	_p_scroll_track = Panel.new()
+	_p_scroll_track.name = "ScrollIndicatorTrack"
+	_p_scroll_track.visible = false
+	_p_scroll_track.custom_minimum_size = Vector2(0, 3)
+	_p_scroll_track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_p_scroll_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_p_zone4.add_child(_p_scroll_track)
+
+	_p_scroll_thumb = Panel.new()
+	_p_scroll_thumb.name = "ScrollIndicatorThumb"
+	_p_scroll_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_p_scroll_thumb.anchor_left = 0.0
+	_p_scroll_thumb.anchor_right = 0.0
+	_p_scroll_thumb.anchor_top = 0.0
+	_p_scroll_thumb.anchor_bottom = 1.0
+	_p_scroll_thumb.offset_top = 0.0
+	_p_scroll_thumb.offset_bottom = 0.0
+	_p_scroll_track.add_child(_p_scroll_thumb)
 
 	# Phase M2: Compact single-line selection & turn guidance right above Zone 5 dock (zero layout jump)
 	var g_margin := MarginContainer.new()
@@ -616,7 +675,7 @@ func _build_portrait_shell() -> void:
 	g_margin.add_child(_p_guidance_row)
 
 	_p_guidance_dot = UiIconScene.new()
-	_p_guidance_dot.configure("dot", Color(0.455, 0.482, 1.0, 1.0), Vector2(7, 7))
+	_p_guidance_dot.configure("dot", ThemeManager.get_table_theme()["accent"], Vector2(7, 7))
 	_p_guidance_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_p_guidance_row.add_child(_p_guidance_dot)
 
@@ -731,14 +790,54 @@ func _update_scroll_fades() -> void:
 	if not _is_portrait or _hand_scroll == null:
 		_p_fade_left.visible = false
 		_p_fade_right.visible = false
+		if _p_scroll_track != null:
+			_p_scroll_track.visible = false
 		return
 	var hbar := _hand_scroll.get_h_scroll_bar()
 	var bar_max := (hbar.max_value - hbar.page) if hbar != null else 0.0
 	var layout_max := _hand_hbox.custom_minimum_size.x - _hand_scroll.size.x
 	var max_s := maxf(0.0, maxf(bar_max, layout_max))
 	var cur := float(_hand_scroll.scroll_horizontal)
-	_p_fade_left.visible = max_s > 4.0 and cur > 2.0
-	_p_fade_right.visible = max_s > 4.0 and cur < max_s - 2.0
+	var needs_s := max_s > 4.0
+	_p_fade_left.visible = needs_s and cur > 2.0
+	_p_fade_right.visible = needs_s and cur < max_s - 2.0
+	if _p_scroll_track != null and _p_scroll_thumb != null:
+		_p_scroll_track.visible = needs_s
+		if needs_s:
+			var track_w := _p_scroll_track.size.x
+			if track_w <= 4.0:
+				track_w = maxf(120.0, _hand_scroll.size.x)
+			var total_w := maxf(_hand_hbox.custom_minimum_size.x, _hand_scroll.size.x + max_s)
+			var ratio := clampf(_hand_scroll.size.x / maxf(1.0, total_w), 0.14, 0.85)
+			var thumb_w := maxf(28.0, track_w * ratio)
+			var t := clampf(cur / maxf(1.0, max_s), 0.0, 1.0)
+			var lx := t * (track_w - thumb_w)
+			_p_scroll_thumb.offset_left = lx
+			_p_scroll_thumb.offset_right = lx + thumb_w
+	_cull_offscreen_hand_cards(cur, needs_s)
+
+
+func _cull_offscreen_hand_cards(scroll_x: float, needs_scroll: bool) -> void:
+	if _hand_scroll == null or _hand_views.is_empty():
+		return
+	if not needs_scroll:
+		for view in _hand_views.values():
+			if is_instance_valid(view) and not (view as CanvasItem).visible:
+				(view as CanvasItem).visible = true
+		return
+	var tray_w := _hand_scroll.size.x
+	if tray_w < 50.0:
+		return
+	var vis_l := scroll_x - 32.0
+	var vis_r := scroll_x + tray_w + 32.0
+	for view in _hand_views.values():
+		if not is_instance_valid(view):
+			continue
+		var cv := view as CardView
+		var is_reflowing: bool = cv._reflow_tween != null and cv._reflow_tween.is_valid()
+		var should_vis := is_reflowing or ((cv.position.x + cv.card_size.x >= vis_l) and (cv.position.x <= vis_r))
+		if cv.visible != should_vis:
+			cv.visible = should_vis
 
 
 func _reparent_safe(node: Control, new_parent: Node, idx: int = -1) -> void:
@@ -751,7 +850,15 @@ func _reparent_safe(node: Control, new_parent: Node, idx: int = -1) -> void:
 
 
 func _apply_orientation_layout(is_port: bool, vp_sz: Vector2, rebuild_after: bool) -> void:
+	var should_flip := _layout_initialized and rebuild_after and (is_port != _is_portrait)
+	var old_rects: Dictionary = {}
+	var old_vp := _last_layout_vp
+	if should_flip:
+		Motion.cancel_orientation_reflow(_get_reflow_nodes(_is_portrait))
+		old_rects = Motion.capture_rects(_get_reflow_nodes(_is_portrait))
 	_is_portrait = is_port
+	_last_layout_vp = vp_sz
+	_layout_initialized = true
 	_top_bar_hbox.visible = not is_port
 	_seat_perimeter_layer.visible = not is_port
 	_center_focal_vbox.visible = (not is_port) and (not _reveal_backdrop_overlay.visible)
@@ -770,11 +877,11 @@ func _apply_orientation_layout(is_port: bool, vp_sz: Vector2, rebuild_after: boo
 		if _p_zone2 != null:
 			_p_zone2.custom_minimum_size = Vector2(0, 74 if is_short_p else 94)
 		if _p_pile_slot != null:
-			_p_pile_slot.custom_minimum_size = Vector2(96, 94) if is_short_p else Vector2(124, 120)
+			_p_pile_slot.custom_minimum_size = Vector2(98, 94) if is_short_p else Vector2(130, 122)
 		if _p_center_stack != null:
-			_p_center_stack.add_theme_constant_override("separation", 4 if is_short_p else 12)
+			_p_center_stack.add_theme_constant_override("separation", 4 if is_short_p else 14)
 		if _p_zone4 != null:
-			_p_zone4.custom_minimum_size = Vector2(0, 152 if is_short_p else 180)
+			_p_zone4.custom_minimum_size = Vector2(0, 155 if is_short_p else 184)
 		if _p_hand_scroll_host != null:
 			_p_hand_scroll_host.custom_minimum_size = Vector2(0, 118 if is_short_p else 146)
 		var z5_node := _portrait_shell.get_node_or_null("Zone5Dock") as Control
@@ -909,11 +1016,30 @@ func _apply_orientation_layout(is_port: bool, vp_sz: Vector2, rebuild_after: boo
 		_refresh_all_ui()
 		call_deferred("_layout_hand_cards", false)
 		call_deferred("_update_drop_ring_coords")
+	if should_flip:
+		_flip_seq += 1
+		call_deferred("_run_orientation_flip", _flip_seq, old_rects, old_vp, vp_sz)
 
 
-func _process(_delta: float) -> void:
+func _get_reflow_nodes(for_portrait: bool) -> Array:
+	if for_portrait:
+		var z5_node: Control = _portrait_shell.get_node_or_null("Zone5Dock") as Control if _portrait_shell != null else null
+		return [_p_zone1, _p_zone2, _p_zone3_arena, _p_zone4, z5_node]
+	return [_top_bar_hbox, _seat_perimeter_layer, _center_focal_vbox, _hand_zone_vbox, _thumb_cluster_vbox]
+
+
+func _run_orientation_flip(seq_id: int, old_rects: Dictionary, old_vp: Vector2, new_vp: Vector2) -> void:
+	if seq_id != _flip_seq or not is_inside_tree():
+		return
+	Motion.animate_orientation_reflow(_get_reflow_nodes(_is_portrait), old_rects, Motion.DUR_ORIENTATION_REFLOW, old_vp, new_vp)
+
+
+func _process(delta: float) -> void:
 	if _fps_pill.visible:
-		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+		_fps_refresh_accum += delta
+		if _fps_refresh_accum >= 0.25:
+			_fps_refresh_accum = 0.0
+			_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 
 
 func _apply_fonts() -> void:
@@ -1115,59 +1241,83 @@ func _rebuild_opponent_badges() -> void:
 		_p_opp_hbox.visible = not use_grid
 		_p_opp_grid.visible = use_grid
 		var host_box: Control = _p_opp_grid if use_grid else _p_opp_hbox
+		var tt_cur := ThemeManager.get_table_theme()
+		var surf_elev: Color = tt_cur["surface_elevated"]
+		var surf_sec: Color = tt_cur["surface_secondary"]
+		var border_col: Color = tt_cur["border"]
+		var text_prim: Color = tt_cur["text_primary"]
+		var text_sec: Color = tt_cur["text_secondary"]
+		var accent_col: Color = tt_cur["accent"]
 		for i in range(opponents.size()):
 			var pid := opponents[i]
-			var avatar_col: Color = SEAT_AVATAR_COLORS[i % SEAT_AVATAR_COLORS.size()]
+			var pname := _controller.get_player_name(pid)
 			var card := PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			card.custom_minimum_size = Vector2(0, 44 if use_grid else 90)
 			card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var pill_sb := ThemeManager.make_stylebox(ThemeManager.get_table_theme()["bg_surface"], ThemeManager.get_table_theme().get("border", Color(1, 1, 1, 0.07)), 14, 1, 4, Vector2(0, 2))
+			var pill_sb := ThemeManager.make_stylebox(surf_elev, border_col, 18, 1, 8, Vector2(0, 3))
 			card.add_theme_stylebox_override("panel", pill_sb)
 			host_box.add_child(card)
 
 			var pad := MarginContainer.new()
 			pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			pad.add_theme_constant_override("margin_left", 8)
-			pad.add_theme_constant_override("margin_right", 8)
-			pad.add_theme_constant_override("margin_top", 5 if use_grid else 7)
-			pad.add_theme_constant_override("margin_bottom", 5 if use_grid else 7)
+			pad.add_theme_constant_override("margin_left", 10)
+			pad.add_theme_constant_override("margin_right", 10)
+			pad.add_theme_constant_override("margin_top", 6 if use_grid else 9)
+			pad.add_theme_constant_override("margin_bottom", 6 if use_grid else 9)
 			card.add_child(pad)
 
 			var vb := VBoxContainer.new()
 			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vb.add_theme_constant_override("separation", 2)
+			vb.add_theme_constant_override("separation", 6 if not use_grid else 3)
 			vb.alignment = BoxContainer.ALIGNMENT_CENTER
 			pad.add_child(vb)
 
-			# Row 1: 16px avatar dot/initial + player name
+			# Top row: stylized monogram avatar badge + concentric turn halo + player name + card-stack badge
 			var r1 := HBoxContainer.new()
 			r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			r1.add_theme_constant_override("separation", 5)
+			r1.add_theme_constant_override("separation", 6)
+			r1.alignment = BoxContainer.ALIGNMENT_CENTER
 			vb.add_child(r1)
 
+			var av_wrap := Control.new()
+			av_wrap.custom_minimum_size = Vector2(30, 30) if not use_grid else Vector2(22, 22)
+			av_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			av_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			r1.add_child(av_wrap)
+
+			var halo := SeatHaloRing.new()
+			halo.halo_color = accent_col
+			halo.set_anchors_preset(Control.PRESET_FULL_RECT)
+			av_wrap.add_child(halo)
+
 			var av := PanelContainer.new()
-			av.custom_minimum_size = Vector2(18, 18)
-			av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			av.set_anchors_preset(Control.PRESET_FULL_RECT)
 			av.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			av.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color(avatar_col.r, avatar_col.g, avatar_col.b, 0.22), Color(avatar_col.r, avatar_col.g, avatar_col.b, 0.45), 999, 1, 0))
-			r1.add_child(av)
+			var av_sb := ThemeManager.make_stylebox(surf_sec, border_col, 999, 1, 0)
+			av.add_theme_stylebox_override("panel", av_sb)
+			av_wrap.add_child(av)
 
 			var av_lbl := Label.new()
 			av_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			av_lbl.add_theme_font_size_override("font_size", 10)
+			av_lbl.add_theme_font_size_override("font_size", 13 if not use_grid else 10)
 			if bold != null:
 				av_lbl.add_theme_font_override("font", bold)
-			av_lbl.add_theme_color_override("font_color", avatar_col)
-			var pname := _controller.get_player_name(pid)
+			av_lbl.add_theme_color_override("font_color", text_prim)
 			av_lbl.text = pname.substr(0, 1).to_upper() if not pname.is_empty() else "P"
 			av_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			av.add_child(av_lbl)
 
+			var name_col := VBoxContainer.new()
+			name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_col.add_theme_constant_override("separation", 1)
+			name_col.alignment = BoxContainer.ALIGNMENT_CENTER
+			name_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			r1.add_child(name_col)
+
 			var name_lbl := Label.new()
-			name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			name_lbl.clip_text = true
 			name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			name_lbl.add_theme_font_size_override("font_size", 13)
@@ -1175,62 +1325,85 @@ func _rebuild_opponent_badges() -> void:
 				name_lbl.add_theme_font_override("font", semi)
 			name_lbl.text = pname
 			name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			r1.add_child(name_lbl)
+			name_col.add_child(name_lbl)
 
-			var turn_dot := UiIconScene.new()
-			turn_dot.configure("dot", ThemeManager.get_table_theme()["accent"], Vector2(7, 7))
-			turn_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			turn_dot.pivot_offset = Vector2(3.5, 3.5)
-			turn_dot.modulate.a = 0.0
-			r1.add_child(turn_dot)
-
-			# Row 2: bold tabular count baseline-aligned with muted "cards"
-			var r2 := HBoxContainer.new()
-			r2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			r2.add_theme_constant_override("separation", 4)
-			vb.add_child(r2)
-
+			# Bold tabular card-stack pill (mini cards SVG + count)
+			var stack_pill := PanelContainer.new()
+			stack_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			stack_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var count_sb := ThemeManager.make_stylebox(surf_sec, border_col, 999, 1, 0)
+			stack_pill.add_theme_stylebox_override("panel", count_sb)
+			var sp_pad := MarginContainer.new()
+			sp_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sp_pad.add_theme_constant_override("margin_left", 5)
+			sp_pad.add_theme_constant_override("margin_right", 6)
+			sp_pad.add_theme_constant_override("margin_top", 3)
+			sp_pad.add_theme_constant_override("margin_bottom", 3)
+			stack_pill.add_child(sp_pad)
+			var sp_hb := HBoxContainer.new()
+			sp_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+			sp_hb.add_theme_constant_override("separation", 3)
+			sp_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sp_pad.add_child(sp_hb)
+			var cards_ic := UiIconScene.new()
+			cards_ic.configure("cards", text_sec, Vector2(11, 11))
+			cards_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			sp_hb.add_child(cards_ic)
 			var count_lbl := Label.new()
-			count_lbl.add_theme_font_size_override("font_size", 17 if use_grid else 20)
-			count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			count_lbl.add_theme_font_size_override("font_size", 12)
+			count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			if bold != null:
 				count_lbl.add_theme_font_override("font", bold)
 			count_lbl.text = "0"
 			count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			r2.add_child(count_lbl)
+			sp_hb.add_child(count_lbl)
+			if use_grid:
+				r1.add_child(stack_pill)
 
-			var cards_unit := Label.new()
-			cards_unit.text = "cards"
-			cards_unit.size_flags_vertical = Control.SIZE_SHRINK_END
-			cards_unit.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-			cards_unit.add_theme_font_size_override("font_size", 11)
-			cards_unit.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			r2.add_child(cards_unit)
+			var turn_dot := UiIconScene.new()
+			turn_dot.configure("dot", accent_col, Vector2(6, 6))
+			turn_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			turn_dot.pivot_offset = Vector2(3.0, 3.0)
+			turn_dot.visible = false
+			turn_dot.modulate.a = 0.0
+			r1.add_child(turn_dot)
 
-			# Row 3: single concise status slot inside card
+			# Bottom row: quiet single status line + card-stack badge (3-opponent mode)
+			var status_row := HBoxContainer.new()
+			status_row.add_theme_constant_override("separation", 3)
+			status_row.alignment = BoxContainer.ALIGNMENT_CENTER
+			status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.add_child(status_row)
+
 			var status_lbl := Label.new()
+			status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			status_lbl.clip_text = true
 			status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			status_lbl.max_lines_visible = 1
-			status_lbl.add_theme_font_size_override("font_size", 11)
+			status_lbl.add_theme_font_size_override("font_size", 10)
 			if semi != null:
 				status_lbl.add_theme_font_override("font", semi)
-			status_lbl.text = "Waiting"
+			status_lbl.text = "Ready"
 			status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vb.add_child(status_lbl)
+			status_row.add_child(status_lbl)
+			if not use_grid:
+				status_row.add_child(stack_pill)
 
 			_opponent_badges[pid] = {
 				"is_portrait_card": true,
 				"slot": card,
 				"pill": card,
 				"pill_sb": pill_sb,
+				"avatar_sb": av_sb,
+				"halo_ring": halo,
 				"avatar_lbl": av_lbl,
 				"name_lbl": name_lbl,
 				"turn_dot": turn_dot,
-				"count_pill": null,
-				"count_sb": null,
+				"count_pill": stack_pill,
+				"count_sb": count_sb,
 				"count_lbl": count_lbl,
-				"cards_unit_lbl": cards_unit,
+				"cards_icon": cards_ic,
+				"cards_unit_lbl": null,
 				"status_lbl": status_lbl,
 				"action_chip": null,
 				"chip_lbl": null,
@@ -1241,9 +1414,14 @@ func _rebuild_opponent_badges() -> void:
 			}
 		return
 
+	var tt_land := ThemeManager.get_table_theme()
+	var l_surf_elev: Color = tt_land["surface_elevated"]
+	var l_surf_sec: Color = tt_land["surface_secondary"]
+	var l_border: Color = tt_land["border"]
+	var l_text: Color = tt_land["text_primary"]
+	var l_accent: Color = tt_land["accent"]
 	for i in range(opponents.size()):
 		var pid := opponents[i]
-		var avatar_col: Color = SEAT_AVATAR_COLORS[i % SEAT_AVATAR_COLORS.size()]
 
 		var seat_anchor := _compute_seat_slot_type(i, opponents.size())
 		var slot := VBoxContainer.new()
@@ -1256,7 +1434,7 @@ func _rebuild_opponent_badges() -> void:
 		var pill := PanelContainer.new()
 		pill.custom_minimum_size = Vector2(176, 40)
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var pill_sb := ThemeManager.make_stylebox(ThemeManager.get_table_theme()["bg_surface"], ThemeManager.get_table_theme().get("border", Color(1, 1, 1, 0.07)), 999, 1, 4, Vector2(0, 2))
+		var pill_sb := ThemeManager.make_stylebox(l_surf_elev, l_border, 999, 1, 4, Vector2(0, 2))
 		pill.add_theme_stylebox_override("panel", pill_sb)
 		slot.add_child(pill)
 
@@ -1277,7 +1455,8 @@ func _rebuild_opponent_badges() -> void:
 		avatar_panel.custom_minimum_size = Vector2(28, 28)
 		avatar_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		avatar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		avatar_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color(avatar_col.r, avatar_col.g, avatar_col.b, 0.20), Color(avatar_col.r, avatar_col.g, avatar_col.b, 0.35), 999, 1, 0))
+		var av_sb := ThemeManager.make_stylebox(l_surf_sec, l_border, 999, 1, 0)
+		avatar_panel.add_theme_stylebox_override("panel", av_sb)
 		hbox.add_child(avatar_panel)
 
 		var avatar_lbl := Label.new()
@@ -1287,7 +1466,7 @@ func _rebuild_opponent_badges() -> void:
 		avatar_lbl.add_theme_font_size_override("font_size", 14)
 		if bold != null:
 			avatar_lbl.add_theme_font_override("font", bold)
-		avatar_lbl.add_theme_color_override("font_color", avatar_col)
+		avatar_lbl.add_theme_color_override("font_color", l_text)
 		var pname := _controller.get_player_name(pid)
 		avatar_lbl.text = pname.substr(0, 1).to_upper() if not pname.is_empty() else "P"
 		avatar_panel.add_child(avatar_lbl)
@@ -1311,7 +1490,7 @@ func _rebuild_opponent_badges() -> void:
 		hbox.add_child(turn_dot_slot)
 
 		var turn_dot := UiIconScene.new()
-		turn_dot.configure("dot", ThemeManager.get_table_theme()["accent"], Vector2(8, 8))
+		turn_dot.configure("dot", l_accent, Vector2(8, 8))
 		turn_dot.pivot_offset = Vector2(4, 4)
 		turn_dot.modulate.a = 0.0
 		turn_dot_slot.add_child(turn_dot)
@@ -1320,7 +1499,7 @@ func _rebuild_opponent_badges() -> void:
 		count_pill.custom_minimum_size = Vector2(36, 24)
 		count_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		count_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var count_sb := ThemeManager.make_stylebox(ThemeManager.get_table_theme()["bg_elevated"], ThemeManager.get_table_theme().get("border", Color(1, 1, 1, 0.07)), 999, 1, 0)
+		var count_sb := ThemeManager.make_stylebox(l_surf_sec, l_border, 999, 1, 0)
 		count_pill.add_theme_stylebox_override("panel", count_sb)
 		hbox.add_child(count_pill)
 
@@ -1362,6 +1541,7 @@ func _rebuild_opponent_badges() -> void:
 			"slot": slot,
 			"pill": pill,
 			"pill_sb": pill_sb,
+			"avatar_sb": av_sb,
 			"avatar_lbl": avatar_lbl,
 			"name_lbl": name_lbl,
 			"turn_dot": turn_dot,
@@ -1439,119 +1619,137 @@ func _sync_fps_visibility() -> void:
 
 func _apply_theme(animate: bool) -> void:
 	var tt := ThemeManager.get_table_theme()
+	var is_light := bool(tt.get("is_light", false))
 	var text_col: Color = tt["text_primary"]
+	var sec_col: Color = tt["text_secondary"]
 	var muted_col: Color = tt["text_muted"]
 	var accent: Color = tt["accent"]
-	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
-	var coral: Color = tt["coral"]
-	var on_coral: Color = tt.get("text_on_coral", ThemeManager.contrast_ink(coral))
-	var trim: Color = tt.get("trim_color", accent)
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
-	var pill_bg: Color = tt["bg_pill"]
-	var pill_glass := Color(surface.r, surface.g, surface.b, 0.86)
+	var primary_btn: Color = tt["primary_btn"]
+	var primary_fg: Color = tt["primary_btn_text"]
+	var err_col: Color = tt["error"]
+	var success_col: Color = tt["success"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
+	var border_std: Color = tt["border"]
+	var sort_bg: Color = tt.get("sort_bg", elevated)
+	var pill_glass := Color(surface.r, surface.g, surface.b, 0.94)
+	var icon_accent: Color = primary_btn if is_light else accent
 
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_elev: Color = tt.get("border_elevated", Color(1, 1, 1, 0.12))
 	var ring_uv := _compute_drop_ring_uv()
 	if _is_portrait:
 		# Clean borderless atmospheric gradient outside Zone 3 (no double outer rail)
 		ThemeManager.apply_table_backdrop(_background, false, false, Vector2(0.5, 0.2), 0.0, 0.14, false)
 		if _p_zone3_arena != null:
-			var arena_sb := ThemeManager.make_stylebox(surface, border_std, 20, 1, 6, Vector2(0, 2))
-			arena_sb.set_content_margin_all(1.0)
+			var blended_arena: Color = tt["bg_main"].lerp(surface, 0.42)
+			var arena_sb := ThemeManager.make_stylebox(blended_arena, border_std, 28, 1, 0)
+			arena_sb.set_content_margin_all(0.0)
 			_p_zone3_arena.add_theme_stylebox_override("panel", arena_sb)
 		if _p_arena_clip != null:
-			_p_arena_clip.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surface, Color.TRANSPARENT, 19, 0, 0))
+			_p_arena_clip.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_main"].lerp(surface, 0.42), Color.TRANSPARENT, 28, 0, 0))
 		if _p_arena_bg != null:
 			var p_ring_uv := _compute_portrait_ring_uv()
-			ThemeManager.apply_table_backdrop(_p_arena_bg, animate, true, p_ring_uv, -0.15, 0.155)
+			ThemeManager.apply_table_backdrop(_p_arena_bg, animate, true, p_ring_uv, -0.22, 0.178)
 		_update_edge_fade_textures(tt)
 	else:
-		ThemeManager.apply_table_backdrop(_background, animate, true, ring_uv, 0.036, 0.132)
+		ThemeManager.apply_table_backdrop(_background, animate, true, ring_uv, 0.036, 0.155)
 
-	ThemeManager.morph_panel_style(_info_cluster_pill, pill_glass, border_std, 999, 1, 4, Vector2(0, 2), animate, 0.22)
+	ThemeManager.morph_panel_style(_info_cluster_pill, pill_glass, border_std, 999, 1, 8, Vector2(0, 3), animate, 0.22)
+	ThemeManager.attach_specular_rim(_info_cluster_pill, 999, 0.14, 0.03)
 	_match_info_label.add_theme_color_override("font_color", text_col)
 
-	ThemeManager.morph_panel_style(_fps_pill, pill_glass, border_std, 999, 1, 4, Vector2(0, 2), animate, 0.22)
-	_fps_label.add_theme_color_override("font_color", muted_col)
+	ThemeManager.morph_panel_style(_fps_pill, pill_glass, border_std, 999, 1, 6, Vector2(0, 2), animate, 0.22)
+	_fps_label.add_theme_color_override("font_color", sec_col)
 
-	ThemeManager.morph_panel_style(_controls_cluster_pill, pill_glass, border_std, 999, 1, 4, Vector2(0, 2), animate, 0.22)
-	ThemeManager.style_button(_theme_btn, pill_bg, border_std, text_col, 999, 1, 0)
-	ThemeManager.style_button(_mute_btn, pill_bg, border_std, text_col, 999, 1, 0)
-	ThemeManager.style_button(_hub_btn, Color(coral.r, coral.g, coral.b, 0.18) if not _is_portrait else pill_bg, Color(coral.r, coral.g, coral.b, 0.35) if not _is_portrait else border_std, text_col, 999, 1, 0)
+	ThemeManager.morph_panel_style(_controls_cluster_pill, pill_glass, border_std, 999, 1, 8, Vector2(0, 3), animate, 0.22)
+	ThemeManager.style_button(_theme_btn, elevated, border_std, text_col, 999, 1, 2)
+	ThemeManager.style_button(_mute_btn, elevated, border_std, text_col, 999, 1, 2)
+	ThemeManager.style_button(_hub_btn, Color(err_col.r, err_col.g, err_col.b, 0.18) if not _is_portrait else elevated, border_std, text_col, 999, 1, 2)
 	_theme_btn.text = "" if _is_portrait else str(tt["name"]).split(" ")[0]
 	if _p_hub_icon != null:
 		_p_hub_icon.icon_color = text_col
 	if _p_theme_icon != null:
-		_p_theme_icon.icon_color = tt.get("cyan", accent)
+		_p_theme_icon.icon_color = icon_accent
 	if _p_history_icon != null:
-		_p_history_icon.icon_color = tt.get("text_secondary", text_col)
+		_p_history_icon.icon_color = sec_col
 	if _history_btn != null:
-		ThemeManager.style_button(_history_btn, pill_bg, border_std, text_col, 999, 1, 0)
+		ThemeManager.style_button(_history_btn, elevated, border_std, text_col, 999, 1, 2)
 	if _p_mute_icon != null:
-		_p_mute_icon.icon_color = coral if ThemeManager.sound_muted else tt.get("text_secondary", text_col)
+		_p_mute_icon.icon_color = err_col if ThemeManager.sound_muted else sec_col
 		_p_mute_icon.kind = "sound_off" if ThemeManager.sound_muted else "sound_on"
 	_apply_m2_surfaces_theme(tt)
 
 	if _p_hand_title != null:
-		_p_hand_title.add_theme_color_override("font_color", tt.get("text_secondary", text_col))
+		_p_hand_title.add_theme_color_override("font_color", sec_col)
 	if _p_sel_pill != null:
-		var cyan_col: Color = tt.get("cyan", accent)
+		var sel_pill_bg := accent if is_light else Color(accent.r, accent.g, accent.b, 0.20)
+		var sel_pill_bd := primary_btn if is_light else Color(accent.r, accent.g, accent.b, 0.45)
 		if _p_sel_pill_sb == null:
-			_p_sel_pill_sb = ThemeManager.make_stylebox(Color(cyan_col.r, cyan_col.g, cyan_col.b, 0.18), Color(cyan_col.r, cyan_col.g, cyan_col.b, 0.48), 999, 1, 0)
+			_p_sel_pill_sb = ThemeManager.make_stylebox(sel_pill_bg, sel_pill_bd, 999, 1, 0)
 			_p_sel_pill.add_theme_stylebox_override("panel", _p_sel_pill_sb)
 		else:
-			_p_sel_pill_sb.bg_color = Color(cyan_col.r, cyan_col.g, cyan_col.b, 0.18)
-			_p_sel_pill_sb.border_color = Color(cyan_col.r, cyan_col.g, cyan_col.b, 0.48)
+			_p_sel_pill_sb.bg_color = sel_pill_bg
+			_p_sel_pill_sb.border_color = sel_pill_bd
 	if _p_sel_lbl != null:
-		_p_sel_lbl.add_theme_color_override("font_color", tt.get("cyan", accent) if not bool(tt.get("is_light", false)) else text_col)
+		_p_sel_lbl.add_theme_color_override("font_color", tt["accent_text"] if is_light else accent)
+	if _p_decl_pill != null:
+		var decl_bg := Color(elevated.r, elevated.g, elevated.b, 0.96)
+		if _p_decl_pill_sb == null:
+			_p_decl_pill_sb = ThemeManager.make_stylebox(decl_bg, border_std, 999, 1, 8, Vector2(0, 3))
+			_p_decl_pill.add_theme_stylebox_override("panel", _p_decl_pill_sb)
+		else:
+			_p_decl_pill_sb.bg_color = decl_bg
+			_p_decl_pill_sb.border_color = border_std
+			_p_decl_pill_sb.shadow_color = tt["shadow"]
 	if _p_decl_prefix != null:
-		_p_decl_prefix.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
+		_p_decl_prefix.add_theme_color_override("font_color", sec_col)
 	if _p_pile_count_lbl != null:
-		_p_pile_count_lbl.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
+		_p_pile_count_lbl.add_theme_color_override("font_color", sec_col)
+	if _p_scroll_track != null:
+		_p_scroll_track.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt.get("surface_neutral", elevated), Color.TRANSPARENT, 999, 0, 0))
+	if _p_scroll_thumb != null:
+		_p_scroll_thumb.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(icon_accent, Color.TRANSPARENT, 999, 0, 0))
 
-	ThemeManager.morph_panel_style(_claim_banner_pill, Color(surface.r, surface.g, surface.b, 0.96), border_elev, 999, 1, 6, Vector2(0, 3), animate, 0.22)
-	_declared_prefix_label.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
+	ThemeManager.morph_panel_style(_claim_banner_pill, Color(elevated.r, elevated.g, elevated.b, 0.94), border_std, 999, 1, 10, Vector2(0, 4), animate, 0.22)
+	ThemeManager.attach_specular_rim(_claim_banner_pill, 999, 0.14, 0.03)
+	_declared_prefix_label.add_theme_color_override("font_color", sec_col)
 	_pile_dot_label.add_theme_color_override("font_color", muted_col)
-	_pile_prefix_label.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
+	_pile_prefix_label.add_theme_color_override("font_color", sec_col)
 	_pile_count_label.add_theme_color_override("font_color", text_col)
-	_event_label.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
+	_event_label.add_theme_color_override("font_color", sec_col)
 
 	var solid_modal := Color(surface.r, surface.g, surface.b, 1.0)
-	var rev_trim: Color = tt.get("crimson", coral) if _last_reveal_was_bluff else tt.get("success", accent)
-	_rank_picker_anchor.color = Color(0.0, 0.0, 0.0, 0.62)
-	_reveal_backdrop_overlay.color = Color(0.0, 0.0, 0.0, 0.56)
-	_match_over_overlay.color = Color(0.0, 0.0, 0.0, 0.66)
-	ThemeManager.morph_panel_style(_reveal_strip_panel, solid_modal, Color(rev_trim.r, rev_trim.g, rev_trim.b, 0.62), 22, 2, 18, Vector2(0, 8), animate, 0.22)
-	_reveal_outcome_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surface.lerp(rev_trim, 0.14), Color(rev_trim.r, rev_trim.g, rev_trim.b, 0.30), 999, 1, 0))
+	var rev_trim: Color = err_col if _last_reveal_was_bluff else success_col
+	var scrim_col := Motion.get_scrim_color(-1.0)
+	_rank_picker_anchor.color = scrim_col
+	_reveal_backdrop_overlay.color = scrim_col
+	_match_over_overlay.color = scrim_col
+	ThemeManager.morph_panel_style(_reveal_strip_panel, solid_modal, rev_trim, 26, 2, 24, Vector2(0, 10), animate, 0.22)
+	_reveal_outcome_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(elevated, Color(rev_trim.r, rev_trim.g, rev_trim.b, 0.45), 999, 1, 0))
 	_reveal_outcome_label.add_theme_color_override("font_color", text_col)
-	ThemeManager.morph_panel_style(_rank_picker_panel, solid_modal, Color(trim.r, trim.g, trim.b, 0.35), 22, 1, 22, Vector2(0, 8), animate, 0.22)
+	ThemeManager.morph_panel_style(_rank_picker_panel, solid_modal, border_std, 26, 1, 24, Vector2(0, 10), animate, 0.22)
 	_rank_title_label.add_theme_color_override("font_color", text_col)
-	ThemeManager.style_button(_rank_cancel_btn, pill_bg, Color.TRANSPARENT, text_col, 999, 0, 0)
+	ThemeManager.style_button(_rank_cancel_btn, elevated, border_std, text_col, 999, 1, 0)
 	_refresh_rank_picker_styles(tt)
 
-	ThemeManager.morph_panel_style(_hand_count_pill, pill_glass, Color.TRANSPARENT, 999, 0, 4, Vector2(0, 2), animate, 0.22)
+	ThemeManager.morph_panel_style(_hand_count_pill, Color(elevated.r, elevated.g, elevated.b, 0.92), border_std, 999, 1, 4, Vector2(0, 2), animate, 0.22)
 	_hand_count_label.add_theme_color_override("font_color", text_col)
-	ThemeManager.style_button(_sort_btn, pill_glass, Color.TRANSPARENT, text_col, 999, 0, 4)
-	ThemeManager.style_button(_clear_sel_btn, Color(coral.r, coral.g, coral.b, 0.24), Color.TRANSPARENT, text_col, 999, 0, 4)
+	ThemeManager.style_button(_sort_btn, sort_bg, border_std, text_col, 999, 1, 4)
+	ThemeManager.style_button(_clear_sel_btn, Color(err_col.r, err_col.g, err_col.b, 0.16), Color(err_col.r, err_col.g, err_col.b, 0.48), err_col if is_light else text_col, 999, 1, 4)
 
 	_apply_button_hierarchy_style(tt)
 
-	var border_violet: Color = tt.get("border_violet", accent)
-	ThemeManager.morph_panel_style(_modal_panel, solid_modal, border_elev, 26, 1, 26, Vector2(0, 10), animate, 0.22)
+	ThemeManager.morph_panel_style(_modal_panel, solid_modal, border_std, 26, 1, 28, Vector2(0, 12), animate, 0.22)
 	_winner_label.add_theme_color_override("font_color", text_col)
-	_stats_label.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
-	ThemeManager.style_button(_rematch_btn, accent, border_violet, on_accent, 999, 1, 10)
-	ThemeManager.style_button(_back_to_hub_btn, elevated, border_elev, text_col, 999, 1, 4)
+	_stats_label.add_theme_color_override("font_color", sec_col)
+	ThemeManager.style_button(_rematch_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 10)
+	ThemeManager.style_button(_back_to_hub_btn, elevated, border_std, text_col, 999, 1, 4)
 
-	_leave_overlay.color = Color(0.0, 0.0, 0.0, 0.64)
-	ThemeManager.morph_panel_style(_leave_panel, solid_modal, border_elev, 22, 1, 22, Vector2(0, 8), animate, 0.22)
+	_leave_overlay.color = scrim_col
+	ThemeManager.morph_panel_style(_leave_panel, solid_modal, border_std, 26, 1, 26, Vector2(0, 10), animate, 0.22)
 	_leave_title_label.add_theme_color_override("font_color", text_col)
-	_leave_desc_label.add_theme_color_override("font_color", tt.get("text_secondary", muted_col))
-	ThemeManager.style_button(_stay_btn, elevated, border_elev, text_col, 999, 1, 2)
-	var crimson_leave: Color = tt.get("crimson", coral).lerp(surface, 0.08)
-	ThemeManager.style_button(_confirm_leave_btn, crimson_leave, Color(coral.r, coral.g, coral.b, 0.55), on_coral, 999, 1, 6)
+	_leave_desc_label.add_theme_color_override("font_color", sec_col)
+	ThemeManager.style_button(_stay_btn, elevated, border_std, text_col, 999, 1, 2)
+	ThemeManager.style_button(_confirm_leave_btn, tt["call_bluff_btn"], Color.TRANSPARENT, tt["call_bluff_text"], 999, 0, 6)
 	if _table_toast_banner != null:
 		_table_toast_banner.refresh_theme()
 	if _controller != null:
@@ -1597,57 +1795,54 @@ func _update_drop_ring_coords() -> void:
 
 
 func _apply_button_hierarchy_style(tt: Dictionary) -> void:
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
-	var hover_bg: Color = tt.get("bg_hover", elevated.lightened(0.08))
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
-	var accent_deep: Color = tt.get("accent_deep", accent.darkened(0.14))
-	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
-	var coral: Color = tt["coral"]
-	var on_coral: Color = tt.get("text_on_coral", ThemeManager.contrast_ink(coral))
+	var primary_btn: Color = tt["primary_btn"]
+	var primary_fg: Color = tt["primary_btn_text"]
+	var bluff_col: Color = tt["call_bluff_btn"]
+	var bluff_fg: Color = tt["call_bluff_text"]
 	var text_col: Color = tt["text_primary"]
-	var text_dis: Color = tt.get("text_disabled", Color(0.275, 0.310, 0.384, 1.0))
-	var border_std: Color = tt.get("border", Color(1.0, 1.0, 1.0, 0.07))
-	var border_elev: Color = tt.get("border_elevated", Color(1.0, 1.0, 1.0, 0.12))
-	var border_violet: Color = tt.get("border_violet", accent)
+	var text_dis: Color = tt["text_disabled"]
+	var border_std: Color = tt["border"]
 	var is_light := bool(tt.get("is_light", false))
 
-	var dis_bg: Color = tt.get("disabled_bg", tt.get("bg_secondary", surface) if is_light else surface)
-	var dis_border: Color = tt.get("disabled_border", border_std)
+	var dis_bg: Color = tt["disabled_bg"]
+	var dis_border: Color = tt["disabled_border"]
 	var dis_sb := ThemeManager.make_stylebox(dis_bg, dis_border, 999, 1, 0)
 	var focus_ring_col := Color(text_col.r, text_col.g, text_col.b, 0.72)
 
-	# PLAY (Primary action — violet)
-	var play_norm := ThemeManager.make_stylebox(accent, border_violet, 999, 1, 8, Vector2(0, 3))
-	play_norm.shadow_color = Color(accent.r, accent.g, accent.b, 0.22)
-	var play_hover := ThemeManager.make_stylebox(accent.lerp(Color.WHITE, 0.09), border_violet, 999, 1, 10, Vector2(0, 3))
-	play_hover.shadow_color = Color(accent.r, accent.g, accent.b, 0.28)
-	var play_press := ThemeManager.make_stylebox(accent_deep, border_violet, 999, 1, 4, Vector2(0, 1))
-	var play_focus := ThemeManager.make_stylebox(accent_deep, focus_ring_col, 999, 2, 8, Vector2(0, 2))
-	_set_button_styleboxes(_play_btn, play_norm, play_hover, play_press, play_focus, dis_sb, on_accent, text_dis)
+	# Play (Primary CTA — theme's primary button color + high-contrast text)
+	var play_norm := ThemeManager.make_stylebox(primary_btn, Color.TRANSPARENT, 999, 0, 10, Vector2(0, 4))
+	play_norm.shadow_color = Color(primary_btn.r, primary_btn.g, primary_btn.b, 0.28)
+	var play_hover := ThemeManager.make_stylebox(primary_btn.darkened(0.06) if is_light else primary_btn.lerp(Color.WHITE, 0.08), Color.TRANSPARENT, 999, 0, 12, Vector2(0, 4))
+	play_hover.shadow_color = Color(primary_btn.r, primary_btn.g, primary_btn.b, 0.34)
+	var play_press := ThemeManager.make_stylebox(primary_btn.darkened(0.12), Color.TRANSPARENT, 999, 0, 4, Vector2(0, 1))
+	var play_focus := ThemeManager.make_stylebox(primary_btn.darkened(0.08), focus_ring_col, 999, 2, 8, Vector2(0, 2))
+	_set_button_styleboxes(_play_btn, play_norm, play_hover, play_press, play_focus, dis_sb, primary_fg, text_dis)
 
-	# CALL BLUFF! (High-stakes — restrained crimson when active, dark muted when unavailable)
-	var bluff_base := coral.lerp(surface, 0.08)
-	var bluff_border := Color(coral.r, coral.g, coral.b, 0.55)
-	var bluff_norm := ThemeManager.make_stylebox(bluff_base, bluff_border, 999, 1, 6, Vector2(0, 2))
-	bluff_norm.shadow_color = Color(coral.r, coral.g, coral.b, 0.22)
-	var bluff_hover := ThemeManager.make_stylebox(coral, bluff_border, 999, 1, 8, Vector2(0, 2))
-	bluff_hover.shadow_color = Color(coral.r, coral.g, coral.b, 0.28)
-	var bluff_press := ThemeManager.make_stylebox(coral.darkened(0.14), bluff_border, 999, 1, 3, Vector2(0, 1))
-	var bluff_focus := ThemeManager.make_stylebox(bluff_base, focus_ring_col, 999, 2, 6, Vector2(0, 2))
-	_set_button_styleboxes(_call_bluff_btn, bluff_norm, bluff_hover, bluff_press, bluff_focus, dis_sb, on_coral, text_dis)
+	# Call Bluff (High-stakes danger — deep crimson #C82342 on coral themes, #E03E52 semantic danger elsewhere)
+	var bluff_rim := Color(1.0, 1.0, 1.0, 0.22) if bluff_col != tt["error"] else Color.TRANSPARENT
+	var bluff_bw := 1 if bluff_rim != Color.TRANSPARENT else 0
+	var bluff_norm := ThemeManager.make_stylebox(bluff_col, bluff_rim, 999, bluff_bw, 8, Vector2(0, 3))
+	bluff_norm.shadow_color = Color(bluff_col.r, bluff_col.g, bluff_col.b, 0.28)
+	var bluff_hover := ThemeManager.make_stylebox(bluff_col.lightened(0.06), bluff_rim, 999, bluff_bw, 10, Vector2(0, 3))
+	var bluff_press := ThemeManager.make_stylebox(bluff_col.darkened(0.14), Color.TRANSPARENT, 999, 0, 3, Vector2(0, 1))
+	var bluff_focus := ThemeManager.make_stylebox(bluff_col, focus_ring_col, 999, 2, 6, Vector2(0, 2))
+	_set_button_styleboxes(_call_bluff_btn, bluff_norm, bluff_hover, bluff_press, bluff_focus, dis_sb, bluff_fg, text_dis)
 
-	# PASS (Secondary — crisp elevated surface with clear border & shadow contrast, especially on Warm Light)
-	var pass_bg: Color = tt.get("pass_bg_light", Color("#E4E7F2")) if is_light else elevated
-	var pass_border: Color = tt.get("pass_border_light", Color("#B4BCD4")) if is_light else border_elev
-	var pass_hov_bg: Color = pass_bg.darkened(0.05) if is_light else hover_bg
-	var pass_press_bg: Color = pass_bg.darkened(0.10) if is_light else hover_bg.darkened(0.08)
-	var pass_shadow := 5 if is_light else 4
-	var pass_norm := ThemeManager.make_stylebox(pass_bg, pass_border, 999, 1, pass_shadow, Vector2(0, 2))
-	var pass_hover := ThemeManager.make_stylebox(pass_hov_bg, border_violet, 999, 1, pass_shadow + 1, Vector2(0, 2))
+	# Pass (Secondary — surface_secondary + border + text_primary on dark; Baby Blue #97C6E0 + #243A49 on Light Theme)
+	var pass_bg: Color = tt.get("pass_bg", elevated)
+	var pass_fg: Color = tt.get("pass_text", text_col)
+	var pass_border: Color = pass_bg.darkened(0.14) if is_light else border_std
+	var pass_bw := 1
+	var pass_hov_bg: Color = pass_bg.darkened(0.06) if is_light else tt.get("bg_hover", elevated.lightened(0.08))
+	var pass_press_bg: Color = pass_bg.darkened(0.12)
+	var pass_norm := ThemeManager.make_stylebox(pass_bg, pass_border, 999, pass_bw, 4, Vector2(0, 2))
+	var pass_hover := ThemeManager.make_stylebox(pass_hov_bg, accent, 999, 1, 5, Vector2(0, 2))
 	var pass_press := ThemeManager.make_stylebox(pass_press_bg, pass_border, 999, 1, 2, Vector2(0, 1))
-	var pass_focus := ThemeManager.make_stylebox(pass_hov_bg, accent, 999, 2, pass_shadow, Vector2(0, 2))
-	_set_button_styleboxes(_pass_btn, pass_norm, pass_hover, pass_press, pass_focus, dis_sb, text_col, text_dis)
+	var pass_focus := ThemeManager.make_stylebox(pass_hov_bg, accent, 999, 2, 4, Vector2(0, 2))
+	_set_button_styleboxes(_pass_btn, pass_norm, pass_hover, pass_press, pass_focus, dis_sb, pass_fg, text_dis)
 
 
 func _set_button_styleboxes(
@@ -1863,15 +2058,15 @@ func _short_preset_label(preset: int) -> String:
 
 func _refresh_opponent_badges(force_snap: bool = false) -> void:
 	var tt := ThemeManager.get_table_theme()
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
+	var is_light := bool(tt.get("is_light", false))
 	var accent: Color = tt["accent"]
-	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
-	var coral: Color = tt["coral"]
-	var on_coral: Color = tt.get("text_on_coral", ThemeManager.contrast_ink(coral))
-	var success: Color = tt.get("success", accent)
+	var active_ink: Color = tt["primary_btn"] if is_light else accent
+	var err_col: Color = tt["error"]
+	var warn_col: Color = tt["warning"]
+	var success: Color = tt["success"]
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
+	var sec_col: Color = tt["text_secondary"]
+	var muted_col: Color = tt["text_muted"]
 
 	var pub := _controller.get_public_state()
 	var current_pid := int(pub.get("current_player_id", -1))
@@ -1925,29 +2120,37 @@ func _refresh_opponent_badges(force_snap: bool = false) -> void:
 		if is_p_card and p_status_lbl != null:
 			var disp_txt := chip_txt
 			if disp_txt.is_empty():
-				disp_txt = "Waiting"
+				disp_txt = "Thinking…" if is_turn else "Waiting"
+			elif disp_txt.begins_with("Played "):
+				disp_txt = disp_txt.trim_prefix("Played ").replace("x ", "× ")
 			elif disp_txt.contains("x "):
-				disp_txt = disp_txt.replace("x ", " · ")
+				disp_txt = disp_txt.replace("x ", "× ")
 			elif disp_txt.begins_with("Caught! "):
 				disp_txt = disp_txt.replace("Caught! ", "Caught ")
 			elif disp_txt == "BLUFF!":
 				disp_txt = "Bluff!"
 			elif disp_txt == "0 cards • Out":
 				disp_txt = "Out"
+			elif disp_txt == "Turn":
+				disp_txt = "Thinking…"
+			p_status_lbl.clip_text = true
+			p_status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			p_status_lbl.text = disp_txt
 			var st_col: Color = sec_col
 			if is_turn:
-				st_col = accent.lerp(text_col, 0.25)
-			elif disp_txt.begins_with("Bluff") or disp_txt.begins_with("Caught") or disp_txt.begins_with("False") or disp_txt == "Disconnected":
-				st_col = coral
+				st_col = active_ink
+			elif disp_txt.begins_with("Bluff") or disp_txt.begins_with("Caught") or disp_txt.begins_with("False"):
+				st_col = err_col
+			elif disp_txt == "Disconnected":
+				st_col = warn_col
 			elif disp_txt == "Out":
 				st_col = success
 			elif chip_txt.is_empty():
-				st_col = tt.get("text_muted", sec_col)
+				st_col = muted_col
 			p_status_lbl.add_theme_color_override("font_color", st_col)
 			var cards_unit: Label = entry.get("cards_unit_lbl", null)
 			if cards_unit != null:
-				cards_unit.add_theme_color_override("font_color", tt.get("text_muted", sec_col))
+				cards_unit.add_theme_color_override("font_color", muted_col)
 		elif action_chip != null and chip_lbl != null:
 			action_chip.visible = not chip_txt.is_empty()
 			if action_chip.visible:
@@ -1977,39 +2180,59 @@ func _refresh_opponent_badges(force_snap: bool = false) -> void:
 
 func _apply_badge_turn_visuals(entry: Dictionary, t: float, tt: Dictionary) -> void:
 	entry["active_blend"] = t
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
-	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
+	var on_accent: Color = tt["accent_text"]
+	var primary_btn: Color = tt["primary_btn"]
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var idle_shadow: Color = tt.get("shadow", Color(0, 0, 0, 0.35))
+	var sec_col: Color = tt["text_secondary"]
+	var border_std: Color = tt["border"]
+	var idle_shadow: Color = tt["shadow"]
+	var is_light := bool(tt.get("is_light", false))
+	var glyph_accent: Color = primary_btn if is_light else accent
 
+	# Active turn: surface_secondary with clean 2px theme accent border. Idle: surface_elevated with 1px subtle border.
 	var pill_sb: StyleBoxFlat = entry["pill_sb"]
-	var active_fill := surface.lerp(accent, 0.16)
-	var violet_glow := Color(accent.r, accent.g, accent.b, 0.26)
-	pill_sb.bg_color = surface.lerp(active_fill, t)
+	var halo_glow := Color(accent.r, accent.g, accent.b, 0.26)
+	pill_sb.bg_color = surface.lerp(elevated, t)
 	pill_sb.border_color = border_std.lerp(accent, t)
-	pill_sb.set_border_width_all(2 if t >= 0.22 else 1)
-	pill_sb.shadow_color = idle_shadow.lerp(violet_glow, t)
-	pill_sb.shadow_size = int(round(lerpf(4.0, 10.0, t)))
+	pill_sb.set_border_width_all(2 if t >= 0.2 else 1)
+	pill_sb.shadow_color = idle_shadow.lerp(halo_glow, t)
+	pill_sb.shadow_size = int(round(lerpf(6.0, 12.0, t)))
+
+	var av_sb_var: Variant = entry.get("avatar_sb", null)
+	if av_sb_var is StyleBoxFlat:
+		var av_sb := av_sb_var as StyleBoxFlat
+		av_sb.bg_color = elevated.lerp(accent, t)
+		av_sb.border_color = border_std.lerp(accent, t)
+	var av_lbl_v: Variant = entry.get("avatar_lbl", null)
+	if av_lbl_v is Label:
+		(av_lbl_v as Label).add_theme_color_override("font_color", text_col.lerp(on_accent, t))
+	var cards_ic_v: Variant = entry.get("cards_icon", null)
+	if cards_ic_v is UiIconScene:
+		(cards_ic_v as UiIconScene).icon_color = sec_col.lerp(glyph_accent, t)
+
+	var halo_var: Variant = entry.get("halo_ring", null)
+	if halo_var is SeatHaloRing:
+		var halo_node := halo_var as SeatHaloRing
+		halo_node.halo_color = accent
+		halo_node.blend = t
 
 	var turn_dot: UiIconScene = entry["turn_dot"]
-	turn_dot.icon_color = accent
+	turn_dot.icon_color = glyph_accent
 	turn_dot.modulate.a = t
 	turn_dot.scale = Vector2.ONE * lerpf(0.55, 1.0, t)
 
 	var count_sb_var: Variant = entry.get("count_sb", null)
 	if count_sb_var is StyleBoxFlat:
 		var count_sb := count_sb_var as StyleBoxFlat
-		var active_cnt_fill := accent.lerp(surface, 0.15)
-		count_sb.bg_color = elevated.lerp(active_cnt_fill, t)
-		count_sb.border_color = border_std.lerp(tt.get("border_violet", accent), t)
+		count_sb.bg_color = elevated.lerp(accent, t)
+		count_sb.border_color = border_std.lerp(accent, t)
 		(entry["count_lbl"] as Label).add_theme_color_override("font_color", text_col.lerp(on_accent, t))
 	else:
 		(entry["count_lbl"] as Label).add_theme_color_override("font_color", text_col)
-	(entry["name_lbl"] as Label).add_theme_color_override("font_color", sec_col.lerp(text_col, 0.45 + 0.55 * t))
+	(entry["name_lbl"] as Label).add_theme_color_override("font_color", sec_col.lerp(text_col, 0.65 + 0.35 * t))
 
 
 func _resolve_badge_status(
@@ -2022,40 +2245,41 @@ func _resolve_badge_status(
 	pending_win: int,
 	tt: Dictionary
 ) -> Dictionary:
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
-	var coral: Color = tt["coral"]
-	var success: Color = tt.get("success", accent)
+	var err_col: Color = tt["error"]
+	var warn_col: Color = tt["warning"]
+	var success: Color = tt["success"]
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
+	var sec_col: Color = tt["text_secondary"]
+	var border_std: Color = tt["border"]
 
 	var info := _controller.get_player_info(pid)
 	var is_disconnected := raw_status == "Bot Takeover" or str(info.get("personality_label", "")) == "Bot (Takeover)"
 	if is_disconnected:
-		return {"text": "Disconnected", "bg": surface.lerp(coral, 0.20), "border": Color(coral.r, coral.g, coral.b, 0.40), "ink": text_col}
+		return {"text": "Disconnected", "bg": surface.lerp(warn_col, 0.20), "border": Color(warn_col.r, warn_col.g, warn_col.b, 0.45), "ink": text_col}
 
 	if cards_left <= 0:
 		if is_finished or winner_id == pid or pending_win != pid:
-			return {"text": "0 cards • Out", "bg": surface.lerp(success, 0.20), "border": Color(success.r, success.g, success.b, 0.42), "ink": text_col}
-		return {"text": "0 cards", "bg": surface.lerp(accent, 0.20), "border": tt.get("border_violet", accent), "ink": text_col}
+			return {"text": "0 cards • Out", "bg": surface.lerp(success, 0.20), "border": Color(success.r, success.g, success.b, 0.45), "ink": text_col}
+		return {"text": "0 cards", "bg": surface.lerp(accent, 0.20), "border": accent, "ink": text_col}
 
 	if raw_status.begins_with("BLUFF") or raw_status.begins_with("Caught") or raw_status.begins_with("False"):
-		return {"text": raw_status, "bg": surface.lerp(coral, 0.24), "border": Color(coral.r, coral.g, coral.b, 0.48), "ink": text_col}
+		return {"text": raw_status, "bg": surface.lerp(err_col, 0.22), "border": Color(err_col.r, err_col.g, err_col.b, 0.50), "ink": text_col}
 
 	if is_turn:
-		return {"text": "Turn", "bg": surface.lerp(accent, 0.24), "border": tt.get("border_violet", accent), "ink": text_col}
+		return {"text": "Turn", "bg": elevated, "border": accent, "ink": text_col}
 
 	if raw_status.is_empty() or raw_status == "Ready" or raw_status == "Waiting":
 		return {"text": "", "bg": elevated, "border": Color.TRANSPARENT, "ink": sec_col}
 
-	return {"text": raw_status, "bg": Color(elevated.r, elevated.g, elevated.b, 0.94), "border": border_std, "ink": text_col}
+	return {"text": raw_status, "bg": elevated, "border": border_std, "ink": text_col}
 
 
 func _refresh_center_table(pub: Dictionary) -> void:
 	var tt := ThemeManager.get_table_theme()
-	var accent: Color = tt["accent"]
+	var accent: Color = tt["primary_btn"] if bool(tt.get("is_light", false)) else tt["accent"]
 	var text_col: Color = tt["text_primary"]
 
 	var pile_count := int(pub.get("center_pile_count", 0))
@@ -2066,24 +2290,24 @@ func _refresh_center_table(pub: Dictionary) -> void:
 		var active_seq := declared_rank if declared_rank > 0 else seq_next
 		_declared_prefix_label.text = "Declared"
 		_declared_rank_label.text = CardData.rank_name(active_seq)
-		_declared_rank_label.add_theme_color_override("font_color", accent.lerp(text_col, 0.28))
+		_declared_rank_label.add_theme_color_override("font_color", accent)
 		if _p_decl_prefix != null and _p_decl_rank != null:
-			_p_decl_prefix.text = "Declared rank ·"
+			_p_decl_prefix.text = "Declared ·"
 			_p_decl_rank.text = CardData.rank_name(active_seq)
 			_p_decl_rank.visible = true
-			_p_decl_rank.add_theme_color_override("font_color", accent.lerp(text_col, 0.20))
+			_p_decl_rank.add_theme_color_override("font_color", accent)
 	elif declared_rank > 0:
 		_declared_prefix_label.text = "Declared"
 		_declared_rank_label.text = CardData.rank_name(declared_rank)
-		_declared_rank_label.add_theme_color_override("font_color", accent.lerp(text_col, 0.28))
+		_declared_rank_label.add_theme_color_override("font_color", accent)
 		if _p_decl_prefix != null and _p_decl_rank != null:
-			_p_decl_prefix.text = "Declared rank ·"
+			_p_decl_prefix.text = "Declared ·"
 			_p_decl_rank.text = CardData.rank_name(declared_rank)
 			_p_decl_rank.visible = true
-			_p_decl_rank.add_theme_color_override("font_color", accent.lerp(text_col, 0.20))
+			_p_decl_rank.add_theme_color_override("font_color", accent)
 	else:
 		_declared_prefix_label.text = "Round"
-		_declared_rank_label.text = "Free Lead"
+		_declared_rank_label.text = "Free lead"
 		_declared_rank_label.add_theme_color_override("font_color", text_col)
 		if _p_decl_prefix != null and _p_decl_rank != null:
 			_p_decl_prefix.text = "Free lead"
@@ -2112,10 +2336,11 @@ func _set_transient_phase_status(msg: String, duration_sec: float) -> void:
 
 func _refresh_phase_status_label(pub: Dictionary) -> void:
 	var tt := ThemeManager.get_table_theme()
-	var coral: Color = tt["coral"]
+	var err_col: Color = tt["error"]
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var success: Color = tt.get("success", tt["accent"])
+	var sec_col: Color = tt["text_secondary"]
+	var success: Color = tt["success"]
+	var is_light := bool(tt.get("is_light", false))
 
 	var pending_win := int(pub.get("pending_winner_id", -1))
 	var current_pid := int(pub.get("current_player_id", -1))
@@ -2130,19 +2355,19 @@ func _refresh_phase_status_label(pub: Dictionary) -> void:
 		col = success
 	elif _controller.is_bluff_reveal_active():
 		msg = "Resolving challenge"
-		col = coral
+		col = err_col
 	elif not _transient_phase_text.is_empty():
 		msg = _transient_phase_text
-		col = coral if _transient_phase_text == "Bluff challenged" else text_col
+		col = err_col if _transient_phase_text == "Bluff challenged" else text_col
 	elif pending_win != -1:
 		if pending_win == _controller.local_player_id:
 			msg = "Waiting on opponents"
 			col = sec_col
 		else:
 			msg = "Bluff check — %s played last cards" % _controller.get_player_name(pending_win)
-			col = coral if _controller.can_player_call_bluff(_controller.local_player_id) else sec_col
+			col = err_col if _controller.can_player_call_bluff(_controller.local_player_id) else sec_col
 	elif _controller.is_human_turn():
-		msg = "Your turn — Free lead" if _controller.is_free_rank_lead() else "Your turn"
+		msg = "Your turn"
 		col = text_col
 	else:
 		msg = "Waiting for %s" % _controller.get_player_name(current_pid)
@@ -2150,26 +2375,32 @@ func _refresh_phase_status_label(pub: Dictionary) -> void:
 
 	_event_label.add_theme_color_override("font_color", col)
 	if _p_phase_lbl != null and _p_phase_pill != null:
-		var p_surface: Color = tt["bg_surface"]
+		var p_surface: Color = tt["surface_elevated"]
+		var p_sec: Color = tt["surface_secondary"]
+		var p_border: Color = tt["border"]
 		var p_accent: Color = tt["accent"]
-		var p_tint: Color = p_accent
-		if is_finished or (_controller.is_human_turn() and not _controller.is_bluff_reveal_active() and _transient_phase_text.is_empty()):
-			p_tint = success if bool(tt.get("is_light", false)) == false else p_accent
+		var use_accent := false
+		var p_tint: Color = sec_col
+		if is_finished:
+			p_tint = success
+			use_accent = true
+		elif _controller.is_human_turn() and not _controller.is_bluff_reveal_active() and _transient_phase_text.is_empty() and pending_win == -1:
+			p_tint = p_accent
+			use_accent = true
 		elif _controller.is_bluff_reveal_active() or _transient_phase_text == "Bluff challenged" or (pending_win != -1 and pending_win != _controller.local_player_id):
-			p_tint = coral
-		else:
-			p_tint = sec_col
-		_p_phase_lbl.text = msg.to_upper() if msg.length() <= 24 else ("BLUFF CHECK" if pending_win != -1 else msg.to_upper())
-		var use_tint_fill := (p_tint != sec_col)
-		var ph_bg := p_surface.lerp(p_tint, 0.20 if use_tint_fill else 0.06)
-		var ph_border := Color(p_tint.r, p_tint.g, p_tint.b, 0.45 if use_tint_fill else 0.20)
+			p_tint = err_col
+			use_accent = true
+		_p_phase_lbl.text = msg if msg.length() <= 26 else ("Bluff check" if pending_win != -1 else msg)
+		var ph_bg := p_surface.lerp(p_tint, 0.22) if use_accent else p_sec
+		var ph_bd := Color(p_tint.r, p_tint.g, p_tint.b, 0.50) if use_accent else p_border
+		var ph_fg := text_col if (use_accent or is_light) else sec_col
 		if _p_phase_pill_sb == null:
-			_p_phase_pill_sb = ThemeManager.make_stylebox(ph_bg, ph_border, 999, 1, 0)
+			_p_phase_pill_sb = ThemeManager.make_stylebox(ph_bg, ph_bd, 999, 1, 0)
 			_p_phase_pill.add_theme_stylebox_override("panel", _p_phase_pill_sb)
 		else:
 			_p_phase_pill_sb.bg_color = ph_bg
-			_p_phase_pill_sb.border_color = ph_border
-		_p_phase_lbl.add_theme_color_override("font_color", text_col if use_tint_fill else sec_col)
+			_p_phase_pill_sb.border_color = ph_bd
+		_p_phase_lbl.add_theme_color_override("font_color", ph_fg)
 	if msg != _last_phase_status_text:
 		_last_phase_status_text = msg
 		_event_label.text = msg
@@ -2557,7 +2788,7 @@ func _layout_hand_cards(animate: bool) -> void:
 		_hand_scroll.scroll_horizontal = 0
 
 	var use_fan := (not _is_portrait) and n >= 3 and n <= 16
-	var reflow_dur := 0.25 if animate else 0.0
+	var reflow_dur := Motion.DUR_HAND_REFLOW if animate else 0.0
 	for i in range(n):
 		var iid := _last_hand_order_ids[i]
 		if not _hand_views.has(iid) or not is_instance_valid(_hand_views[iid]):
@@ -2591,9 +2822,9 @@ func _refresh_action_buttons(pub: Dictionary) -> void:
 	if active_rank == 0 and _controller.config != null and _controller.config.uses_sequential_ranks() and not is_reveal:
 		active_rank = int(pub.get("sequential_next_rank", 1))
 	if is_reveal or is_free or active_rank == 0 or not can_play:
-		_play_btn.text = "PLAY (%d)" % sel_count if (sel_count > 0 and not is_reveal and (is_free or active_rank == 0)) else "PLAY"
+		_play_btn.text = "Play (%d)" % sel_count if (sel_count > 0 and not is_reveal and (is_free or active_rank == 0)) else "Play"
 	else:
-		_play_btn.text = "PLAY %d× %s" % [sel_count, CardData.rank_name(active_rank)]
+		_play_btn.text = "Play %d× %s" % [sel_count, CardData.rank_name(active_rank)]
 
 	_pass_btn.disabled = _is_action_pending or (not _controller.can_player_pass(_controller.local_player_id))
 	var can_call := (not _is_action_pending) and _controller.can_player_call_bluff(_controller.local_player_id)
@@ -2604,35 +2835,35 @@ func _refresh_action_buttons(pub: Dictionary) -> void:
 
 func _compute_guidance_info(pub: Dictionary) -> Dictionary:
 	var tt := ThemeManager.get_table_theme()
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var accent: Color = tt["accent"]
-	var cyan: Color = tt.get("cyan", accent)
-	var success: Color = tt.get("success", accent)
-	var coral: Color = tt["coral"]
+	var sec_col: Color = tt["text_secondary"]
+	var accent: Color = tt["primary_btn"] if bool(tt.get("is_light", false)) else tt["accent"]
+	var success: Color = tt["success"]
+	var err_col: Color = tt["error"]
+	var warn_col: Color = tt["warning"]
 
 	if not _guidance_override_text.is_empty():
-		return {"text": _guidance_override_text, "dot": coral, "fg": coral}
+		return {"text": _guidance_override_text, "dot": err_col, "fg": err_col}
 
 	var is_finished := bool(pub.get("is_finished", false))
 	if is_finished:
 		return {"text": "Match complete", "dot": success, "fg": sec_col}
 	if _controller.is_bluff_reveal_active():
-		return {"text": "Revealing played cards...", "dot": coral, "fg": sec_col}
+		return {"text": "Revealing played cards...", "dot": err_col, "fg": sec_col}
 
 	var pending_win := int(pub.get("pending_winner_id", -1))
 	if pending_win != -1:
 		if pending_win == _controller.local_player_id:
 			return {"text": "Waiting on opponents...", "dot": sec_col, "fg": sec_col}
 		var pw_name := _controller.get_player_name(pending_win)
-		return {"text": "%s played last cards · Call Bluff or wait" % pw_name, "dot": coral, "fg": tt["text_primary"]}
+		return {"text": "%s played last cards · Call Bluff or wait" % pw_name, "dot": err_col, "fg": tt["text_primary"]}
 
 	var max_cards := _controller.config.max_cards_per_turn if _controller.config != null else 4
 	var sel_count := _selected_ids.size()
 	if _controller.is_human_turn():
 		if sel_count > max_cards:
-			return {"text": "Max %d cards per turn" % max_cards, "dot": coral, "fg": coral}
+			return {"text": "Max %d cards per turn" % max_cards, "dot": warn_col, "fg": warn_col}
 		if sel_count > 0:
-			return {"text": "%d selected · Ready to play" % sel_count, "dot": cyan, "fg": tt["text_primary"]}
+			return {"text": "%d selected · Ready to play" % sel_count, "dot": success, "fg": tt["text_primary"]}
 		var active_rank := int(pub.get("current_declared_rank", 0))
 		if active_rank == 0 and _controller.config != null and _controller.config.uses_sequential_ranks():
 			active_rank = int(pub.get("sequential_next_rank", 1))
@@ -2646,7 +2877,7 @@ func _compute_guidance_info(pub: Dictionary) -> Dictionary:
 	var last_cnt := int(pub.get("last_play_count", 0))
 	if _controller.can_player_call_bluff(_controller.local_player_id) and last_pid != -1 and last_pid != _controller.local_player_id and last_cnt > 0:
 		var lp_name := _controller.get_player_name(last_pid)
-		return {"text": "%s played %d · Call Bluff or wait" % [lp_name, last_cnt], "dot": coral, "fg": tt["text_primary"]}
+		return {"text": "%s played %d · Call Bluff or wait" % [lp_name, last_cnt], "dot": err_col, "fg": tt["text_primary"]}
 	return {"text": "Waiting for %s..." % cur_name, "dot": sec_col, "fg": sec_col}
 
 
@@ -2682,7 +2913,8 @@ func _on_card_tapped(instance_id: int) -> void:
 		return
 
 	var max_cards := _controller.config.max_cards_per_turn if _controller.config != null else 4
-	if _selected_ids.has(instance_id):
+	var is_deselect := _selected_ids.has(instance_id)
+	if is_deselect:
 		_selected_ids.erase(instance_id)
 	else:
 		if _selected_ids.size() >= max_cards:
@@ -2696,7 +2928,7 @@ func _on_card_tapped(instance_id: int) -> void:
 		_selected_ids.append(instance_id)
 
 	Motion.haptic(12, 0.35)
-	_sfx.play_sfx("select", 0)
+	_sfx.play_sfx("deselect" if is_deselect else "select", 0)
 	if _hand_views.has(instance_id):
 		var cv := _hand_views[instance_id] as CardView
 		cv.set_selected(_selected_ids.has(instance_id), true)
@@ -2782,7 +3014,7 @@ func _open_portrait_rank_sheet() -> void:
 	_rank_center.visible = false
 	_p_rank_sheet.visible = true
 	_rank_picker_anchor.visible = true
-	_apply_bottom_sheet_safe_padding(_p_rank_sheet_margin, 16, 12, 16, 14)
+	_apply_bottom_sheet_safe_padding(_p_rank_sheet_margin, 20, 14, 20, 16)
 	if _rank_sheet_tween != null and _rank_sheet_tween.is_valid():
 		_rank_sheet_tween.kill()
 	var vp_h := ViewportManager.logical_size.y
@@ -2791,7 +3023,7 @@ func _open_portrait_rank_sheet() -> void:
 	var sheet_h := maxf(_p_rank_sheet.size.y, _p_rank_sheet.get_combined_minimum_size().y)
 	if sheet_h < 220.0:
 		sheet_h = 330.0
-	var target_y := vp_h - sheet_h
+	var target_y := roundf(vp_h - sheet_h)
 	_p_rank_sheet.anchor_left = 0.0
 	_p_rank_sheet.anchor_right = 1.0
 	_p_rank_sheet.anchor_top = 1.0
@@ -2799,27 +3031,31 @@ func _open_portrait_rank_sheet() -> void:
 	_p_rank_sheet.offset_left = 0.0
 	_p_rank_sheet.offset_right = 0.0
 	_p_rank_sheet.offset_bottom = 0.0
-	_p_rank_sheet.offset_top = -sheet_h
+	_p_rank_sheet.offset_top = -roundf(sheet_h)
+	_p_rank_sheet.scale = Vector2.ONE
+	Motion.animate_frosted_in(_rank_picker_anchor, 0.74, Motion.DUR_SCRIM_BLUR)
 	if Motion.reduced_motion or not is_inside_tree():
-		_rank_picker_anchor.color = Color(0.0, 0.0, 0.0, 0.58)
 		_p_rank_sheet.modulate = Color.WHITE
-		_p_rank_sheet.position.y = target_y
+		_p_rank_sheet.position = Vector2(0.0, target_y)
 		return
-	_rank_picker_anchor.color = Color(0.0, 0.0, 0.0, 0.0)
 	_p_rank_sheet.modulate = Color.WHITE
-	_p_rank_sheet.position.y = vp_h
+	_p_rank_sheet.position = Vector2(0.0, roundf(vp_h))
 	_rank_sheet_tween = create_tween()
-	_rank_sheet_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_rank_sheet_tween.tween_property(_rank_picker_anchor, "color:a", 0.58, 0.22)
-	_rank_sheet_tween.parallel().tween_property(_p_rank_sheet, "position:y", target_y, 0.24)
+	_rank_sheet_tween.set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	_rank_sheet_tween.tween_property(_p_rank_sheet, "position:y", target_y, Motion.DUR_MODAL_ENTER)
+	_rank_sheet_tween.tween_callback(func() -> void:
+		if is_instance_valid(_p_rank_sheet):
+			_p_rank_sheet.position = Vector2(0.0, target_y)
+			_p_rank_sheet.scale = Vector2.ONE
+	)
 
 
 func _close_portrait_rank_sheet() -> void:
 	if _rank_sheet_tween != null and _rank_sheet_tween.is_valid():
 		_rank_sheet_tween.kill()
+	Motion.animate_frosted_out(_rank_picker_anchor, Callable(), 0.18)
 	if Motion.reduced_motion or not is_inside_tree():
 		_rank_picker_anchor.visible = false
-		_rank_picker_anchor.color = Color(0.0, 0.0, 0.0, 0.58)
 		_p_rank_sheet.offset_bottom = 0.0
 		return
 	var vp_h := ViewportManager.logical_size.y
@@ -2827,38 +3063,49 @@ func _close_portrait_rank_sheet() -> void:
 		vp_h = 915.0
 	_rank_sheet_tween = create_tween()
 	_rank_sheet_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	_rank_sheet_tween.tween_property(_rank_picker_anchor, "color:a", 0.0, 0.18)
-	_rank_sheet_tween.parallel().tween_property(_p_rank_sheet, "position:y", vp_h, 0.18)
+	_rank_sheet_tween.tween_property(_p_rank_sheet, "position:y", vp_h, Motion.DUR_MODAL_EXIT)
 	_rank_sheet_tween.tween_callback(func() -> void:
-		_rank_picker_anchor.visible = false
-		_rank_picker_anchor.color = Color(0.0, 0.0, 0.0, 0.58)
+		if is_instance_valid(_rank_picker_anchor):
+			_rank_picker_anchor.visible = false
 	)
 
 
 func _refresh_rank_picker_styles(tt: Dictionary) -> void:
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
-	var accent_deep: Color = tt.get("accent_deep", accent)
-	var on_accent: Color = tt.get("text_on_accent", Color.WHITE)
+	var primary_btn: Color = tt["primary_btn"]
+	var primary_fg: Color = tt["primary_btn_text"]
 	var text_col: Color = tt["text_primary"]
-	var border_std: Color = tt.get("border", Color(1.0, 1.0, 1.0, 0.07))
-	var border_violet: Color = tt.get("border_violet", accent)
-	var base_bg := elevated.lerp(surface, 0.12)
+	var border_std: Color = tt["border"]
 	var focus_sb := ThemeManager.make_stylebox(elevated, accent, 999, 2, 4)
-	var press_sb := ThemeManager.make_stylebox(accent_deep, border_violet, 999, 1, 4)
+	var press_sb := ThemeManager.make_stylebox(primary_btn, accent, 999, 1, 4)
 	for rb in _rank_picker_buttons:
-		ThemeManager.style_button(rb, base_bg, border_std, text_col, 999, 1, 2)
+		ThemeManager.style_button(rb, elevated, border_std, text_col, 999, 1, 2)
 		rb.add_theme_stylebox_override("focus", focus_sb)
 		rb.add_theme_stylebox_override("pressed", press_sb)
-		rb.add_theme_color_override("font_pressed_color", on_accent)
-	var p_focus_sb := ThemeManager.make_stylebox(elevated, accent, 14, 2, 4)
-	var p_press_sb := ThemeManager.make_stylebox(accent, border_violet, 14, 1, 4)
+		rb.add_theme_color_override("font_pressed_color", primary_fg)
+	var is_light := bool(tt.get("is_light", false))
+	var p_pill_bg: Color = elevated
+	var p_pill_hov: Color = tt.get("bg_hover", elevated.darkened(0.06) if is_light else elevated.lightened(0.08))
+	var p_pill_fg: Color = text_col
+	var sheen_col := Color(1.0, 1.0, 1.0, 0.28) if is_light else Color(1.0, 1.0, 1.0, 0.08)
+	var p_focus_sb := ThemeManager.make_stylebox(p_pill_bg, accent, 14, 2, 4)
+	var p_press_sb := ThemeManager.make_stylebox(primary_btn, Color.TRANSPARENT, 14, 0, 6)
+	var p_hov_sb := ThemeManager.make_stylebox(p_pill_hov, border_std, 14, 1, 3)
 	for pb in _p_rank_buttons:
-		ThemeManager.style_button(pb, elevated, border_std, text_col, 14, 1, 2)
+		ThemeManager.style_button(pb, p_pill_bg, border_std, p_pill_fg, 14, 1, 2)
+		pb.add_theme_stylebox_override("hover", p_hov_sb)
 		pb.add_theme_stylebox_override("focus", p_focus_sb)
 		pb.add_theme_stylebox_override("pressed", p_press_sb)
-		pb.add_theme_color_override("font_pressed_color", on_accent)
+		pb.add_theme_color_override("font_color", p_pill_fg)
+		pb.add_theme_color_override("font_hover_color", p_pill_fg)
+		pb.add_theme_color_override("font_focus_color", p_pill_fg)
+		pb.add_theme_color_override("font_pressed_color", primary_fg)
+		if pb.has_meta("_top_sheen"):
+			var ts := pb.get_meta("_top_sheen") as ColorRect
+			if is_instance_valid(ts):
+				ts.color = sheen_col
 
 
 func _on_rank_picker_backdrop_input(event: InputEvent) -> void:
@@ -2956,7 +3203,13 @@ func _create_reveal_slot() -> Dictionary:
 	_reveal_pool_holder.add_child(slot)
 
 	var vp := SubViewport.new()
-	vp.size = REVEAL_VP_SIZE
+	# 3x Retina backing resolution for razor-sharp flipped cards and LIE badges
+	vp.size = REVEAL_VP_SIZE * REVEAL_SUPERSAMPLE
+	vp.size_2d_override = REVEAL_VP_SIZE
+	vp.size_2d_override_stretch = true
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# 3x supersampled resolution (252x342) already delivers smooth AA without mobile TBDR MSAA resolve overhead
+	vp.msaa_2d = Viewport.MSAA_DISABLED
 	vp.transparent_bg = true
 	vp.disable_3d = true
 	vp.gui_disable_input = true
@@ -2975,6 +3228,7 @@ func _create_reveal_slot() -> Dictionary:
 	tex_rect.pivot_offset = Vector2(REVEAL_VP_SIZE) * 0.5
 	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tex_rect.texture = vp.get_texture()
 	var mat := ShaderMaterial.new()
@@ -3045,7 +3299,7 @@ func _release_active_reveal_slots() -> void:
 			(mtw_var as Tween).kill()
 		_reveal_strip_panel.remove_meta("_modal_tw")
 	if _reveal_backdrop_overlay != null:
-		_reveal_backdrop_overlay.color = Color(0.0, 0.0, 0.0, 0.56)
+		_reveal_backdrop_overlay.color = Motion.get_scrim_color(0.56)
 	for child in _reveal_cards_hbox.get_children():
 		_reveal_cards_hbox.remove_child(child)
 		child.queue_free()
@@ -3069,33 +3323,38 @@ func _show_reveal_strip(res: Dictionary) -> void:
 	_last_reveal_was_bluff = was_bluff
 	var outcome := _controller.format_bluff_outcome(res)
 	var tt := ThemeManager.get_table_theme()
-	var surface: Color = tt["bg_surface"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
 	var text_col: Color = tt["text_primary"]
-	var crimson: Color = tt.get("crimson", tt["coral"])
-	var success: Color = tt.get("success", tt["accent"])
-	var cyan: Color = tt.get("cyan", success)
-	var trim_col: Color = crimson if was_bluff else success
+	var err_col: Color = tt["error"]
+	var success: Color = tt["success"]
+	var trim_col: Color = err_col if was_bluff else success
 
-	_reveal_banner_label.text = "CAUGHT LYING!" if was_bluff else "TRUTHFUL PLAY!"
-	_reveal_banner_label.add_theme_color_override("font_color", crimson if was_bluff else success)
+	_reveal_banner_label.text = "Caught lying!" if was_bluff else "Truthful play!"
+	_reveal_banner_label.add_theme_color_override("font_color", err_col if was_bluff else success)
 	_reveal_outcome_label.text = str(outcome["event_text"])
 	_reveal_outcome_label.add_theme_color_override("font_color", text_col)
 
 	var solid_modal := Color(surface.r, surface.g, surface.b, 1.0)
 	if _reveal_panel_sb == null:
-		_reveal_panel_sb = ThemeManager.make_stylebox(solid_modal, Color(trim_col.r, trim_col.g, trim_col.b, 0.65), 22, 2, 18, Vector2(0, 8))
-		_reveal_strip_panel.add_theme_stylebox_override("panel", _reveal_panel_sb)
+		_reveal_panel_sb = ThemeManager.make_stylebox(solid_modal, trim_col, 22, 2, 18, Vector2(0, 8))
 	else:
 		_reveal_panel_sb.bg_color = solid_modal
-		_reveal_panel_sb.border_color = Color(trim_col.r, trim_col.g, trim_col.b, 0.65)
+		_reveal_panel_sb.border_color = trim_col
+	if _reveal_strip_panel.has_meta("_morph_tw"):
+		var rmtw: Variant = _reveal_strip_panel.get_meta("_morph_tw")
+		if rmtw is Tween and (rmtw as Tween).is_valid():
+			(rmtw as Tween).kill()
+		_reveal_strip_panel.remove_meta("_morph_tw")
+	_reveal_strip_panel.add_theme_stylebox_override("panel", _reveal_panel_sb)
 	_reveal_panel_sb.shadow_color = Color(trim_col.r, trim_col.g, trim_col.b, 0.22)
-	var pill_tint := surface.lerp(trim_col if was_bluff else cyan, 0.14)
+	var pill_tint := elevated.lerp(trim_col, 0.14)
 	if _reveal_outcome_sb == null:
-		_reveal_outcome_sb = ThemeManager.make_stylebox(pill_tint, Color(trim_col.r, trim_col.g, trim_col.b, 0.34), 999, 1, 0)
-		_reveal_outcome_pill.add_theme_stylebox_override("panel", _reveal_outcome_sb)
+		_reveal_outcome_sb = ThemeManager.make_stylebox(pill_tint, Color(trim_col.r, trim_col.g, trim_col.b, 0.40), 999, 1, 0)
 	else:
 		_reveal_outcome_sb.bg_color = pill_tint
-		_reveal_outcome_sb.border_color = Color(trim_col.r, trim_col.g, trim_col.b, 0.34)
+		_reveal_outcome_sb.border_color = Color(trim_col.r, trim_col.g, trim_col.b, 0.40)
+	_reveal_outcome_pill.add_theme_stylebox_override("panel", _reveal_outcome_sb)
 
 	_center_focal_vbox.visible = false
 	if _p_center_stack != null:
@@ -3172,10 +3431,14 @@ func _show_reveal_strip(res: Dictionary) -> void:
 			if i > 0:
 				tw.tween_interval(float(i) * REVEAL_FLIP_STAGGER_SEC)
 			tw.tween_method(func(p: float) -> void:
+				if not is_instance_valid(mat) or not is_instance_valid(card_view):
+					return
 				mat.set_shader_parameter("flip_progress", p)
 				if p >= 0.5 and not bool(swapped["done"]):
 					swapped["done"] = true
 					card_view.set_face_down(false)
+					if is_instance_valid(_sfx):
+						_sfx.play_sfx("flip")
 			, 0.0, 1.0, REVEAL_FLIP_DUR_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 			tw.tween_callback(func() -> void:
 				if is_instance_valid(vp):
@@ -3454,22 +3717,23 @@ func _on_back_to_hub() -> void:
 # Phase M2 Helpers: Bottom Sheet, Preview, Guidance, History
 # ============================================================
 
-func _make_bottom_sheet_stylebox(bg: Color, border: Color, shadow_sz: int = 18) -> StyleBoxFlat:
+func _make_bottom_sheet_stylebox(bg: Color, _border: Color, shadow_sz: int = 22) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(bg.r, bg.g, bg.b, 1.0)
-	sb.border_color = border
 	sb.border_width_left = 0
 	sb.border_width_right = 0
-	sb.border_width_top = 1
+	sb.border_width_top = 0
 	sb.border_width_bottom = 0
-	sb.corner_radius_top_left = 24
-	sb.corner_radius_top_right = 24
+	sb.corner_radius_top_left = 26
+	sb.corner_radius_top_right = 26
 	sb.corner_radius_bottom_left = 0
 	sb.corner_radius_bottom_right = 0
 	if shadow_sz > 0:
-		sb.shadow_size = shadow_sz
-		sb.shadow_offset = Vector2(0.0, -4.0)
-		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+		sb.shadow_size = mini(shadow_sz, 12)
+		sb.shadow_offset = Vector2(0.0, -3.0)
+		var tm := ThemeManager.get_table_theme()
+		var sh: Color = tm.get("shadow", Color(0.0, 0.0, 0.0, 0.34))
+		sb.shadow_color = Color(sh.r, sh.g, sh.b, minf(sh.a, 0.34))
 	return sb
 
 
@@ -3498,7 +3762,7 @@ func _build_portrait_rank_sheet() -> void:
 	_apply_bottom_sheet_safe_padding(_p_rank_sheet_margin, 16, 12, 16, 14)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 12)
 	_p_rank_sheet_margin.add_child(vb)
 
 	var handle_cc := CenterContainer.new()
@@ -3526,29 +3790,70 @@ func _build_portrait_rank_sheet() -> void:
 		_p_rank_subtitle.add_theme_font_override("font", semi)
 	hdr.add_child(_p_rank_subtitle)
 
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	vb.add_child(grid)
+	# Balanced 3-row symmetric rank grid (5 / 5 / centered 3 with identical pill widths)
+	var rows_vbox := VBoxContainer.new()
+	rows_vbox.name = "RankRowsVBox"
+	rows_vbox.add_theme_constant_override("separation", 8)
+	vb.add_child(rows_vbox)
 
 	_p_rank_buttons.clear()
-	for r in range(1, 14):
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(48, 48)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 16)
-		if semi != null:
-			btn.add_theme_font_override("font", semi)
-		btn.text = CardData.rank_name(r)
-		Motion.attach_button_feedback(btn, 8)
-		btn.pressed.connect(_on_rank_chosen.bind(r))
-		_p_rank_buttons.append(btn)
-		grid.add_child(btn)
+	_p_rank_rows.clear()
+	var rank_groups := [
+		[1, 2, 3, 4, 5],
+		[6, 7, 8, 9, 10],
+		[11, 12, 13],
+	]
+	for g_idx in range(rank_groups.size()):
+		var grp: Array = rank_groups[g_idx]
+		var row := HBoxContainer.new()
+		row.name = "RankRow%d" % (g_idx + 1)
+		row.add_theme_constant_override("separation", 8)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rows_vbox.add_child(row)
+		_p_rank_rows.append(row)
+
+		if grp.size() == 3:
+			var sp_l := Control.new()
+			sp_l.custom_minimum_size = Vector2(46, 52)
+			sp_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sp_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(sp_l)
+
+		for r_var in grp:
+			var r := int(r_var)
+			var btn := Button.new()
+			btn.custom_minimum_size = Vector2(46, 52)
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.add_theme_font_size_override("font_size", 18)
+			if bold != null:
+				btn.add_theme_font_override("font", bold)
+			btn.text = CardData.rank_name(r)
+			var top_sheen := ColorRect.new()
+			top_sheen.name = "TopSheen"
+			top_sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			top_sheen.set_anchors_preset(Control.PRESET_TOP_WIDE)
+			top_sheen.offset_left = 10.0
+			top_sheen.offset_right = -10.0
+			top_sheen.offset_top = 0.5
+			top_sheen.offset_bottom = 1.5
+			top_sheen.color = Color(1.0, 1.0, 1.0, 0.08)
+			btn.add_child(top_sheen)
+			btn.set_meta("_top_sheen", top_sheen)
+			Motion.attach_button_feedback(btn, 8)
+			btn.pressed.connect(_on_rank_chosen.bind(r))
+			_p_rank_buttons.append(btn)
+			row.add_child(btn)
+
+		if grp.size() == 3:
+			var sp_r := Control.new()
+			sp_r.custom_minimum_size = Vector2(46, 52)
+			sp_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sp_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(sp_r)
 
 	_p_rank_cancel_btn = Button.new()
 	_p_rank_cancel_btn.text = "Cancel"
-	_p_rank_cancel_btn.custom_minimum_size = Vector2(0, 46)
+	_p_rank_cancel_btn.custom_minimum_size = Vector2(0, 50)
 	_p_rank_cancel_btn.add_theme_font_size_override("font_size", 15)
 	if semi != null:
 		_p_rank_cancel_btn.add_theme_font_override("font", semi)
@@ -3564,7 +3869,7 @@ func _build_history_drawer() -> void:
 	_history_overlay.name = "HistoryDrawerOverlay"
 	_history_overlay.visible = false
 	_history_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_history_overlay.color = Color(0.0, 0.0, 0.0, 0.56)
+	_history_overlay.color = Motion.get_scrim_color(0.56)
 	_history_overlay.gui_input.connect(_on_history_backdrop_input)
 	add_child(_history_overlay)
 
@@ -3658,18 +3963,17 @@ func _build_card_preview_overlay() -> void:
 
 
 func _apply_m2_surfaces_theme(tt: Dictionary) -> void:
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
+	var sec_col: Color = tt["text_secondary"]
 	var muted_col: Color = tt["text_muted"]
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_elev: Color = tt.get("border_elevated", Color(1, 1, 1, 0.12))
+	var border_std: Color = tt["border"]
 	var solid_bg := Color(surface.r, surface.g, surface.b, 1.0)
 	var handle_col := Color(muted_col.r, muted_col.g, muted_col.b, 0.55)
 
 	if _p_rank_sheet != null:
-		_p_rank_sheet.add_theme_stylebox_override("panel", _make_bottom_sheet_stylebox(solid_bg, border_elev, 18))
+		_p_rank_sheet.add_theme_stylebox_override("panel", _make_bottom_sheet_stylebox(solid_bg, border_std, 26))
 	if _p_rank_handle != null:
 		_p_rank_handle.color = handle_col
 	if _p_rank_title != null:
@@ -3677,10 +3981,12 @@ func _apply_m2_surfaces_theme(tt: Dictionary) -> void:
 	if _p_rank_subtitle != null:
 		_p_rank_subtitle.add_theme_color_override("font_color", sec_col)
 	if _p_rank_cancel_btn != null:
-		ThemeManager.style_button(_p_rank_cancel_btn, elevated, border_elev, text_col, 999, 1, 0)
+		ThemeManager.style_button(_p_rank_cancel_btn, elevated, border_std, text_col, 999, 1, 0)
 
+	if _history_overlay != null:
+		_history_overlay.color = Motion.get_scrim_color(0.56)
 	if _history_panel != null:
-		_history_panel.add_theme_stylebox_override("panel", _make_bottom_sheet_stylebox(solid_bg, border_elev, 18))
+		_history_panel.add_theme_stylebox_override("panel", _make_bottom_sheet_stylebox(solid_bg, border_std, 26))
 	if _history_handle != null:
 		_history_handle.color = handle_col
 	if _history_title_lbl != null:
@@ -3690,7 +3996,7 @@ func _apply_m2_surfaces_theme(tt: Dictionary) -> void:
 	if _history_count_lbl != null:
 		_history_count_lbl.add_theme_color_override("font_color", sec_col)
 	if _history_close_btn != null:
-		ThemeManager.style_button(_history_close_btn, elevated, border_elev, text_col, 999, 1, 0)
+		ThemeManager.style_button(_history_close_btn, elevated, border_std, text_col, 999, 1, 0)
 	if _card_preview_cv != null:
 		_card_preview_cv.apply_theme_colors()
 	if _history_overlay != null and _history_overlay.visible:
@@ -3715,14 +4021,13 @@ func _rebuild_history_list() -> void:
 		_history_count_lbl.text = str(_match_history.size())
 
 	var tt := ThemeManager.get_table_theme()
-	var elevated: Color = tt["bg_elevated"]
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
+	var elevated: Color = tt["surface_secondary"]
+	var border_std: Color = tt["border"]
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var accent: Color = tt["accent"]
-	var cyan: Color = tt.get("cyan", accent)
-	var crimson: Color = tt.get("crimson", tt["coral"])
-	var success: Color = tt.get("success", accent)
+	var sec_col: Color = tt["text_secondary"]
+	var accent: Color = tt["primary_btn"] if bool(tt.get("is_light", false)) else tt["accent"]
+	var crimson: Color = tt["error"]
+	var success: Color = tt["success"]
 	var semi := ThemeManager.get_semibold_font()
 
 	if _match_history.is_empty():
@@ -3742,8 +4047,8 @@ func _rebuild_history_list() -> void:
 			"bluff_caught": dot_col = crimson
 			"bluff_failed": dot_col = success
 			"win": dot_col = success
-			"play": dot_col = cyan
-			"clear": dot_col = accent
+			"play": dot_col = accent
+			"clear": dot_col = tt["warning"]
 			_: dot_col = sec_col
 
 		var row_card := PanelContainer.new()
@@ -3782,12 +4087,12 @@ func _open_history_drawer() -> void:
 	_cancel_all_card_long_presses()
 	_hide_card_preview(true)
 	_rebuild_history_list()
-	_apply_bottom_sheet_safe_padding(_history_margin, 16, 10, 16, 14)
+	_apply_bottom_sheet_safe_padding(_history_margin, 20, 14, 20, 16)
 	var vp := ViewportManager.logical_size
 	if vp.y < 100.0:
 		vp = Vector2(412.0, 915.0)
-	var max_h := vp.y * 0.52
-	var sheet_h := clampf(max_h, 240.0, 480.0)
+	var max_h := vp.y * 0.54
+	var sheet_h := clampf(max_h, 260.0, 490.0)
 	_history_panel.offset_left = 0.0
 	_history_panel.offset_right = 0.0
 	_history_panel.offset_bottom = 0.0
@@ -3795,16 +4100,21 @@ func _open_history_drawer() -> void:
 	_history_overlay.visible = true
 	if _history_tween != null and _history_tween.is_valid():
 		_history_tween.kill()
+	Motion.animate_frosted_in(_history_overlay, 0.74, Motion.DUR_SCRIM_BLUR)
+	var h_target_y := roundf(vp.y - sheet_h)
+	_history_panel.scale = Vector2.ONE
 	if Motion.reduced_motion or not is_inside_tree():
-		_history_overlay.color = Color(0.0, 0.0, 0.0, 0.56)
-		_history_panel.position.y = vp.y - sheet_h
+		_history_panel.position = Vector2(0.0, h_target_y)
 		return
-	_history_overlay.color = Color(0.0, 0.0, 0.0, 0.0)
-	_history_panel.position.y = vp.y
+	_history_panel.position = Vector2(0.0, roundf(vp.y))
 	_history_tween = create_tween()
-	_history_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_history_tween.tween_property(_history_overlay, "color:a", 0.56, 0.20)
-	_history_tween.parallel().tween_property(_history_panel, "position:y", vp.y - sheet_h, 0.24)
+	_history_tween.set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	_history_tween.tween_property(_history_panel, "position:y", h_target_y, Motion.DUR_MODAL_ENTER)
+	_history_tween.tween_callback(func() -> void:
+		if is_instance_valid(_history_panel):
+			_history_panel.position = Vector2(0.0, h_target_y)
+			_history_panel.scale = Vector2.ONE
+	)
 	_sfx.play_sfx("select", 8)
 
 
@@ -3813,20 +4123,19 @@ func _close_history_drawer() -> void:
 		return
 	if _history_tween != null and _history_tween.is_valid():
 		_history_tween.kill()
+	Motion.animate_frosted_out(_history_overlay, Callable(), 0.16)
 	if Motion.reduced_motion or not is_inside_tree():
 		_history_overlay.visible = false
-		_history_overlay.color = Color(0.0, 0.0, 0.0, 0.56)
 		return
 	var vp_h := ViewportManager.logical_size.y
 	if vp_h < 100.0:
 		vp_h = 915.0
 	_history_tween = create_tween()
 	_history_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	_history_tween.tween_property(_history_overlay, "color:a", 0.0, 0.16)
-	_history_tween.parallel().tween_property(_history_panel, "position:y", vp_h, 0.18)
+	_history_tween.tween_property(_history_panel, "position:y", vp_h, Motion.DUR_MODAL_EXIT)
 	_history_tween.tween_callback(func() -> void:
-		_history_overlay.visible = false
-		_history_overlay.color = Color(0.0, 0.0, 0.0, 0.56)
+		if is_instance_valid(_history_overlay):
+			_history_overlay.visible = false
 	)
 
 
@@ -3906,7 +4215,8 @@ func _hide_card_preview(immediate: bool = false) -> void:
 	_card_preview_tween.tween_property(_card_preview_cv, "modulate:a", 0.0, 0.10)
 	_card_preview_tween.parallel().tween_property(_card_preview_cv, "scale", Vector2(0.94, 0.94), 0.10)
 	_card_preview_tween.tween_callback(func() -> void:
-		_card_preview_cv.visible = false
-		_card_preview_cv.scale = Vector2.ONE
-		_card_preview_cv.modulate = Color.WHITE
+		if is_instance_valid(_card_preview_cv):
+			_card_preview_cv.visible = false
+			_card_preview_cv.scale = Vector2.ONE
+			_card_preview_cv.modulate = Color.WHITE
 	)

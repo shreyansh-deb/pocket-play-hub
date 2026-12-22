@@ -19,7 +19,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.043, 0.051, 0.075, 1)
+color = Color(0.055, 0.141, 0.129, 1)
 
 [node name="SafeMargin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -47,7 +47,7 @@ layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="BrandDot" type="PanelContainer" parent="SafeMargin/MainVBox/TopBarHBox/BrandHBox"]
-custom_minimum_size = Vector2(34, 34)
+custom_minimum_size = Vector2(42, 32)
 layout_mode = 2
 size_flags_vertical = 4
 

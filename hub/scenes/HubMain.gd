@@ -4,9 +4,14 @@ extends Control
 ## visible multi-game switcher strip, shrink-to-content Setup card, and full-height Appearance sheet.
 
 const CardViewScene := preload("res://games/bluff/ui/CardView.gd")
+const BrandLogoTex := preload("res://hub/assets/branding/logo_mark.svg")
 const SuitIconScene := preload("res://hub/ui/SuitIcon.gd")
 const UiIconScene := preload("res://hub/ui/UiIcon.gd")
 const ToastBannerScene := preload("res://hub/ui/ToastBanner.gd")
+const ToggleSwitchScene := preload("res://hub/ui/ToggleSwitch.gd")
+const CARD_EDGE_AA_SHADER := preload("res://games/bluff/shaders/card_edge_aa.gdshader")
+const SUIT_DIAMOND_TEX := preload("res://games/bluff/assets/suits/diamond.svg")
+const CARD_CREST_TEX := preload("res://hub/assets/icons/card_crest.svg")
 
 const RULE_OPTIONS := [
 	{"id": BluffConfig.RulePreset.INDIAN_FREE_RANK, "label": "Free-Rank", "hint": "Free lead on clear · Anyone calls"},
@@ -19,14 +24,8 @@ const UPCOMING_TILES := [
 	{"id": "arena_fps", "title": "Arena FPS"},
 ]
 
-const CARD_STYLE_CAPTIONS := {
-	"classic_ivory": "Bright timeless paper",
-	"obsidian_matte": "Soft dark matte",
-	"high_contrast_neo": "High-visibility neon suits",
-}
-
-const CARD_STYLE_FIXED_H_PORTRAIT := 58.0
-const CARD_STYLE_FIXED_H_LANDSCAPE := 54.0
+const THEME_TILE_H := 102.0
+const THEME_FULL_TILE_H := 76.0
 
 @onready var _background: ColorRect = $Background
 @onready var _safe_margin: MarginContainer = $SafeMargin
@@ -118,14 +117,14 @@ var _max_card_buttons: Dictionary = {}
 var _custom_toggle_btns: Dictionary = {}
 var _game_tab_refs: Dictionary = {}
 var _swatch_buttons: Dictionary = {}
-var _card_preview_buttons: Dictionary = {}
+var _theme_grid: GridContainer = null
 var _button_badges: Dictionary = {}
 var _hero_cards: Array[CardView] = []
 var _hero_card_specs: Array[Dictionary] = []
 var _fan_glow_violet: TextureRect = null
 var _fan_glow_cyan: TextureRect = null
 var _bob_time: float = 0.0
-var _brand_suit_icon: SuitIconScene = null
+var _brand_logo_rect: TextureRect = null
 var _sfx: BluffSfx = null
 
 # Phase M3 dynamic mobile containers
@@ -135,8 +134,20 @@ var _p_action_row1: HBoxContainer = null
 var _p_action_row2: HBoxContainer = null
 var _sheet_scroll: ScrollContainer = null
 var _sheet_theme_scroll: ScrollContainer = null
+var _sheet_theme_wrap: MarginContainer = null
+var _sheet_theme_fade_right: TextureRect = null
+var _theme_press_active: bool = false
+var _theme_press_tid: String = ""
+var _theme_press_pos: Vector2 = Vector2.ZERO
+var _theme_press_scroll_x: int = 0
+var _fps_refresh_accum: float = 0.0
 var _sheet_prefs_label: Label = null
 var _sheet_prefs_box: BoxContainer = null
+var _sheet_settings_card: PanelContainer = null
+var _sheet_dev_card: PanelContainer = null
+var _sheet_row_dividers: Array[ColorRect] = []
+var _sheet_setting_rows: Dictionary = {}
+var _sheet_switches: Dictionary = {}
 var _sheet_dev_divider: ColorRect = null
 var _sheet_dev_label: Label = null
 var _sheet_handle: ColorRect = null
@@ -144,9 +155,13 @@ var _sheet_handle_row: CenterContainer = null
 var _sheet_tweener: Tween = null
 var _is_portrait: bool = false
 var _back_exit_deadline_ms: int = 0
+var _layout_initialized: bool = false
+var _last_layout_vp: Vector2 = Vector2(412.0, 915.0)
+var _flip_seq: int = 0
 
 
 func _ready() -> void:
+	ViewportManager.apply_orientation_for_game(_selected_game_id)
 	_sfx = BluffSfx.new()
 	add_child(_sfx)
 	_sfx.set_muted(ThemeManager.sound_muted)
@@ -156,15 +171,21 @@ func _ready() -> void:
 	brand_center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	brand_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_brand_dot.add_child(brand_center)
-	_brand_suit_icon = SuitIconScene.new()
-	_brand_suit_icon.configure(0, ThemeManager.get_table_theme()["accent"], Vector2(18, 18))
-	brand_center.add_child(_brand_suit_icon)
+	_brand_logo_rect = TextureRect.new()
+	_brand_logo_rect.name = "BrandLogoMark"
+	_brand_logo_rect.texture = BrandLogoTex
+	_brand_logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_brand_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_brand_logo_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_brand_logo_rect.custom_minimum_size = Vector2(32, 22)
+	_brand_logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand_center.add_child(_brand_logo_rect)
 
 	_decorate_action_button(_sound_btn, "sound_on", "Sound", 14, false)
 	_decorate_action_button(_customize_btn, "palette", "Themes", 14, false)
-	_decorate_action_button(_lan_btn, "lan", "LAN Room", 14, false)
-	_decorate_action_button(_online_btn, "globe", "Online Room", 14, false)
-	_decorate_action_button(_bots_btn, "play", "Play Solo", 15, true)
+	_decorate_action_button(_lan_btn, "wifi", "LAN room", 14, false)
+	_decorate_action_button(_online_btn, "globe", "Online room", 14, false)
+	_decorate_action_button(_bots_btn, "play", "Play solo", 15, true)
 
 	_build_mobile_containers()
 	_apply_fonts()
@@ -261,10 +282,19 @@ func _reparent_safe(node: Control, new_parent: Node, idx: int = -1) -> void:
 
 
 func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
+	var flip_nodes := _get_reflow_nodes()
+	var should_flip := _layout_initialized and (is_port != _is_portrait)
+	var old_rects: Dictionary = {}
+	var old_vp := _last_layout_vp
+	if should_flip:
+		Motion.cancel_orientation_reflow(flip_nodes)
+		old_rects = Motion.capture_rects(flip_nodes)
 	_is_portrait = is_port
+	_last_layout_vp = vp_sz
+	_layout_initialized = true
 	_content_hbox.vertical = is_port
 	_content_hbox.add_theme_constant_override("separation", 12 if is_port else 14)
-	_main_vbox.add_theme_constant_override("separation", 10 if is_port else 10)
+	_main_vbox.add_theme_constant_override("separation", 10 if is_port else 8)
 
 	# Top bar & visible game switcher strip in BOTH orientations
 	_p_switcher_row.visible = is_port
@@ -277,26 +307,38 @@ func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
 		_brand_hbox.size_flags_horizontal = Control.SIZE_FILL
 		_game_switcher_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	_app_title_label.add_theme_font_size_override("font_size", 18 if is_port else 20)
-	_brand_dot.custom_minimum_size = Vector2(32, 32) if is_port else Vector2(34, 34)
+	_top_bar_hbox.custom_minimum_size = Vector2(0, 48 if is_port else 42)
+	_app_title_label.add_theme_font_size_override("font_size", 18 if is_port else 18)
+	_brand_dot.custom_minimum_size = Vector2(38, 30) if is_port else Vector2(40, 30)
+	if _brand_logo_rect != null:
+		_brand_logo_rect.custom_minimum_size = Vector2(28, 20) if is_port else Vector2(30, 21)
 	var ultra_narrow := is_port and vp_sz.x < 375.0
-	_sound_btn.custom_minimum_size = Vector2(40, 40) if is_port else Vector2(92, 38)
-	_customize_btn.custom_minimum_size = Vector2(40 if ultra_narrow else 94, 40) if is_port else Vector2(98, 38)
-	_set_badge_label_visible(_sound_btn, not is_port)
-	_set_badge_label_visible(_customize_btn, not ultra_narrow)
+	_sound_btn.custom_minimum_size = Vector2(40, 40) if is_port else Vector2(38, 38)
+	_customize_btn.custom_minimum_size = Vector2(40 if ultra_narrow else 94, 40) if is_port else Vector2(38, 38)
+	_set_badge_label_visible(_sound_btn, false)
+	_set_badge_label_visible(_customize_btn, is_port and (not ultra_narrow))
 	_sync_switcher_buttons(is_port, vp_sz)
 	_fps_pill.visible = ThemeManager.fps_overlay_enabled and (not is_port)
 
-	# Showcase & Setup cards: uniform 16px radius, 14px padding; shrink-to-content Setup in Portrait
+	# Showcase & Setup cards: uniform 16px radius, airy spacing in 916x412 Landscape
+	var hero_margin := _hero_card.get_node_or_null("HeroMargin") as MarginContainer
+	if hero_margin != null:
+		hero_margin.add_theme_constant_override("margin_top", 12 if is_port else 10)
+		hero_margin.add_theme_constant_override("margin_bottom", 12 if is_port else 10)
+	var setup_margin := _setup_card.get_node_or_null("SetupMargin") as MarginContainer
+	if setup_margin != null:
+		setup_margin.add_theme_constant_override("margin_top", 14 if is_port else 10)
+		setup_margin.add_theme_constant_override("margin_bottom", 14 if is_port else 10)
+	_hero_vbox.add_theme_constant_override("separation", 10 if is_port else 7)
 	if is_port:
 		_hero_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_hero_card.size_flags_stretch_ratio = 1.0
 		_hero_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 		_selected_game_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_selected_game_title.add_theme_font_size_override("font_size", 24)
+		_selected_game_title.add_theme_font_size_override("font_size", 29)
 		_selected_game_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_selected_game_desc.custom_minimum_size = Vector2(minf(300.0, vp_sz.x - 64.0), 0.0)
-		_hero_fan_host.custom_minimum_size = Vector2(220.0, 134.0)
+		_hero_fan_host.custom_minimum_size = Vector2(256.0, 154.0)
 		_hero_fan_host.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 		_setup_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -330,10 +372,10 @@ func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
 		_hero_card.size_flags_stretch_ratio = 0.42
 		_hero_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 		_selected_game_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_selected_game_title.add_theme_font_size_override("font_size", 26)
+		_selected_game_title.add_theme_font_size_override("font_size", 24)
 		_selected_game_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_selected_game_desc.custom_minimum_size = Vector2.ZERO
-		_hero_fan_host.custom_minimum_size = Vector2(220.0, 146.0)
+		_hero_fan_host.custom_minimum_size = Vector2(226.0, 128.0)
 		_hero_fan_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		_setup_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -351,22 +393,22 @@ func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
 		_reparent_safe(_online_btn, _bottom_action_bar, 1)
 		_reparent_safe(_bots_btn, _bottom_action_bar, 2)
 
-		_lan_btn.custom_minimum_size = Vector2(0, 46)
-		_lan_btn.size_flags_stretch_ratio = 0.30
-		_online_btn.custom_minimum_size = Vector2(0, 46)
-		_online_btn.size_flags_stretch_ratio = 0.30
-		_bots_btn.custom_minimum_size = Vector2(0, 46)
-		_bots_btn.size_flags_stretch_ratio = 0.40
-		_set_badge_font_size(_lan_btn, 14)
-		_set_badge_font_size(_online_btn, 14)
+		_lan_btn.custom_minimum_size = Vector2(0, 44)
+		_lan_btn.size_flags_stretch_ratio = 0.32
+		_online_btn.custom_minimum_size = Vector2(0, 44)
+		_online_btn.size_flags_stretch_ratio = 0.32
+		_bots_btn.custom_minimum_size = Vector2(0, 44)
+		_bots_btn.size_flags_stretch_ratio = 0.36
+		_set_badge_font_size(_lan_btn, 13)
+		_set_badge_font_size(_online_btn, 13)
 
-	# Option pill heights (42px Rules, 40px Decks & Players)
+	# Option pill heights (40px Portrait / 38px Landscape for 916x412 breathing room)
 	for btn in _deck_buttons.values():
-		(btn as Button).custom_minimum_size = Vector2(0, 40 if is_port else 42)
+		(btn as Button).custom_minimum_size = Vector2(0, 40 if is_port else 38)
 	for btn in _player_buttons.values():
-		(btn as Button).custom_minimum_size = Vector2(0, 40 if is_port else 42)
+		(btn as Button).custom_minimum_size = Vector2(0, 40 if is_port else 38)
 
-	# Update 3-card fan proportions (76x106 Portrait / 84x118 Landscape)
+	# Update 3-card fan proportions
 	_apply_hero_fan_scale(is_port)
 
 	# Custom Rules modal sizing
@@ -385,6 +427,21 @@ func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
 	_refresh_safe_area()
 	_apply_theme(false)
 	call_deferred("_layout_hero_cards")
+	if should_flip:
+		_flip_seq += 1
+		call_deferred("_run_orientation_flip", _flip_seq, old_rects, old_vp, vp_sz)
+
+
+func _get_reflow_nodes() -> Array:
+	var action_node: Control = _p_action_cluster if _is_portrait else _bottom_action_bar
+	return [_top_bar_hbox, _game_switcher_hbox, _hero_card, _setup_card, action_node]
+
+
+func _run_orientation_flip(seq_id: int, old_rects: Dictionary, old_vp: Vector2, new_vp: Vector2) -> void:
+	if seq_id != _flip_seq or not is_inside_tree():
+		return
+	var nodes := _get_reflow_nodes()
+	Motion.animate_orientation_reflow(nodes, old_rects, Motion.DUR_ORIENTATION_REFLOW, old_vp, new_vp)
 
 
 func _sync_switcher_buttons(is_port: bool, vp_sz: Vector2) -> void:
@@ -430,19 +487,19 @@ func _layout_appearance_sheet(is_port: bool, vp_sz: Vector2) -> void:
 	_modal_panel.scale = Vector2.ONE
 	_modal_panel.modulate = Color.WHITE
 	if is_port:
-		# Detach from CenterContainer layout positioning and anchor flush bottom full-width (~88% height)
+		# Detach from CenterContainer layout positioning and anchor flush bottom full-width (~80% height)
 		_customize_center.visible = false
 		_reparent_safe(_modal_panel, _customize_overlay)
-		var sheet_h := clampf(vp_sz.y * 0.88, 480.0, maxf(480.0, vp_sz.y - float(safe_t) - 18.0))
+		var sheet_h := clampf(778.0, 520.0, maxf(520.0, vp_sz.y - float(safe_t) - 10.0))
 		_modal_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		_modal_panel.offset_left = 0.0
 		_modal_panel.offset_right = 0.0
 		_modal_panel.offset_bottom = 0.0
 		_modal_panel.offset_top = -sheet_h
 		_modal_panel.custom_minimum_size = Vector2(vp_sz.x, sheet_h)
-		_modal_margin.add_theme_constant_override("margin_left", 16)
-		_modal_margin.add_theme_constant_override("margin_right", 16)
-		_modal_margin.add_theme_constant_override("margin_top", 10)
+		_modal_margin.add_theme_constant_override("margin_left", 20)
+		_modal_margin.add_theme_constant_override("margin_right", 20)
+		_modal_margin.add_theme_constant_override("margin_top", 12)
 		_modal_margin.add_theme_constant_override("margin_bottom", safe_b + 14)
 		if _sheet_handle_row != null:
 			_sheet_handle_row.visible = true
@@ -452,8 +509,8 @@ func _layout_appearance_sheet(is_port: bool, vp_sz: Vector2) -> void:
 		_customize_center.visible = true
 		_reparent_safe(_modal_panel, _customize_center)
 		_modal_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		var mw := minf(780.0, maxf(540.0, vp_sz.x - 32.0))
-		var mh := minf(396.0, maxf(300.0, vp_sz.y - 24.0))
+		var mw := minf(760.0, maxf(540.0, vp_sz.x - 32.0))
+		var mh := minf(392.0, maxf(300.0, vp_sz.y - 24.0))
 		_modal_panel.custom_minimum_size = Vector2(mw, mh)
 		_modal_margin.add_theme_constant_override("margin_left", 20)
 		_modal_margin.add_theme_constant_override("margin_right", 20)
@@ -464,21 +521,17 @@ func _layout_appearance_sheet(is_port: bool, vp_sz: Vector2) -> void:
 		_modal_title.add_theme_font_size_override("font_size", 19)
 		_modal_close_btn.custom_minimum_size = Vector2(82, 36)
 
-	# All 5 theme preview cards stay uniform 132x118 inside horizontal scroll rail
+	if _theme_grid != null:
+		_theme_grid.columns = 2
 	for tid in _swatch_buttons.keys():
-		var sw_btn: Button = _swatch_buttons[tid]["button"]
-		sw_btn.custom_minimum_size = Vector2(132.0, 118.0)
-		sw_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-
-	# Card Style rows: STRICT fixed height (58px Portrait / 54px Landscape)
-	var style_h := CARD_STYLE_FIXED_H_PORTRAIT if is_port else CARD_STYLE_FIXED_H_LANDSCAPE
-	if _card_previews_hbox != null:
-		_card_previews_hbox.vertical = is_port
-		for cid in _card_preview_buttons.keys():
-			var cp_btn: Button = _card_preview_buttons[cid]["button"]
-			cp_btn.custom_minimum_size = Vector2(0.0, style_h)
-			cp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			cp_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var item: Dictionary = _swatch_buttons[tid]
+		var sw_btn: Button = item["button"]
+		var is_full := bool(item.get("full_width", false))
+		if is_full:
+			sw_btn.custom_minimum_size = Vector2(0.0, THEME_FULL_TILE_H if is_port else 66.0)
+		else:
+			sw_btn.custom_minimum_size = Vector2(0.0, THEME_TILE_H if is_port else 94.0)
+		sw_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	if _sheet_prefs_box != null:
 		_sheet_prefs_box.vertical = is_port
@@ -492,21 +545,23 @@ func _refresh_safe_area() -> void:
 	var pad_t := 12 if _is_portrait else 10
 	var pad_r := 14 if _is_portrait else 16
 	var pad_b := 14 if _is_portrait else 12
-	ThemeManager.apply_safe_margins(_safe_margin, pad_l, pad_t, pad_r, pad_b)
+	ViewportManager.apply_safe_margins(_safe_margin, pad_l, pad_t, pad_r, pad_b)
 	if _floating_toast_pill != null:
 		var vp_sz := ViewportManager.logical_size
 		var insets := ViewportManager.get_logical_safe_insets(get_viewport())
 		var tw := minf(380.0 if _is_portrait else 420.0, maxf(240.0, vp_sz.x - 32.0))
 		_floating_toast_pill.offset_left = -tw * 0.5
 		_floating_toast_pill.offset_right = tw * 0.5
-		var top_y := float(int(insets["top"])) + (58.0 if _is_portrait else 12.0)
-		_floating_toast_pill.offset_top = top_y
-		_floating_toast_pill.offset_bottom = top_y + 32.0
+		var top_y := float(int(insets["top"])) + (108.0 if _is_portrait else 10.0)
+		_floating_toast_pill.set_top_position(top_y)
 
 
 func _process(delta: float) -> void:
 	if _fps_pill.visible:
-		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+		_fps_refresh_accum += delta
+		if _fps_refresh_accum >= 0.25:
+			_fps_refresh_accum = 0.0
+			_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	if not _hero_cards.is_empty() and _hero_cards.size() == _hero_card_specs.size():
 		if Motion.reduced_motion:
 			for i in range(_hero_cards.size()):
@@ -668,8 +723,8 @@ func _build_hero_card_fan() -> void:
 
 	var specs := [
 		{"instance_id": 1001, "rank": 1, "suit": 0, "angle": -15.5, "shadow": 10, "phase": 0.0},
-		{"instance_id": 1002, "rank": 13, "suit": 1, "angle": -1.5, "shadow": 14, "phase": 1.1},
-		{"instance_id": 1003, "rank": 12, "suit": 2, "angle": 14.0, "shadow": 18, "phase": 2.2},
+		{"instance_id": 1002, "rank": 13, "suit": 1, "angle": -1.5, "shadow": 10, "phase": 1.1},
+		{"instance_id": 1003, "rank": 12, "suit": 2, "angle": 14.0, "shadow": 10, "phase": 2.2},
 	]
 	for spec in specs:
 		var cv := CardViewScene.new()
@@ -688,11 +743,11 @@ func _build_hero_card_fan() -> void:
 	_layout_hero_cards()
 
 
-func _apply_hero_fan_scale(is_port: bool) -> void:
-	var csz := Vector2(76.0, 106.0) if is_port else Vector2(84.0, 118.0)
-	var rad := 13 if is_port else 15
-	var dxs := [-98.0, -38.0, 22.0] if is_port else [-110.0, -42.0, 26.0]
-	var dys := [-46.0, -56.0, -44.0] if is_port else [-52.0, -63.0, -50.0]
+func _apply_hero_fan_scale(_is_port: bool) -> void:
+	var csz := Vector2(88.0, 122.0)
+	var rad := 15
+	var dxs := [-114.0, -44.0, 26.0]
+	var dys := [-54.0, -64.0, -52.0]
 	for i in range(mini(_hero_cards.size(), _hero_card_specs.size())):
 		var cv := _hero_cards[i]
 		cv.set_custom_card_size(csz, rad)
@@ -888,7 +943,6 @@ func _build_customize_options() -> void:
 		_card_previews_hbox.remove_child(child)
 		child.queue_free()
 	_swatch_buttons.clear()
-	_card_preview_buttons.clear()
 
 	# Insert bottom-sheet grab handle above sticky ModalHeader
 	_sheet_handle_row = CenterContainer.new()
@@ -906,254 +960,46 @@ func _build_customize_options() -> void:
 	_sheet_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sheet_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_sheet_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_sheet_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_sheet_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_modal_vbox.add_child(_sheet_scroll)
 
 	var scroll_body := VBoxContainer.new()
 	scroll_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll_body.add_theme_constant_override("separation", 12)
+	scroll_body.add_theme_constant_override("separation", 10)
 	_sheet_scroll.add_child(scroll_body)
 
-	# Section 1: Tabletop themes inside smooth horizontal scroll rail (zero 2-2-1 orphan hole!)
+	# Section 1: Unified 2x3 Editorial Themes Bento grid (zero scroll rail, zero card style picker)
 	_reparent_safe(_table_section_label, scroll_body)
-	_table_section_label.text = "Tabletop themes"
+	_table_section_label.text = "Themes"
 	_table_section_label.add_theme_font_size_override("font_size", 14)
 
-	_sheet_theme_scroll = ScrollContainer.new()
-	_sheet_theme_scroll.name = "ThemeRailScroll"
-	_sheet_theme_scroll.custom_minimum_size = Vector2(0, 126)
-	_sheet_theme_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sheet_theme_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_sheet_theme_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll_body.add_child(_sheet_theme_scroll)
+	# Hide legacy scene placeholders safely so @onready bindings stay intact
+	_table_swatches_hbox.visible = false
+	_card_section_label.visible = false
+	_card_previews_hbox.visible = false
+	_sheet_theme_scroll = null
+	_sheet_theme_wrap = null
+	_sheet_theme_fade_right = null
 
-	_reparent_safe(_table_swatches_hbox, _sheet_theme_scroll)
-	_table_swatches_hbox.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_table_swatches_hbox.add_theme_constant_override("separation", 10)
+	_theme_grid = GridContainer.new()
+	_theme_grid.name = "ThemeBentoGrid"
+	_theme_grid.columns = 2
+	_theme_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_theme_grid.add_theme_constant_override("h_separation", 10)
+	_theme_grid.add_theme_constant_override("v_separation", 10)
+	scroll_body.add_child(_theme_grid)
 
 	for tt in ThemeManager.get_table_themes():
 		var tid: String = str(tt["id"])
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(132.0, 118.0)
-		btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		btn.clip_contents = true
-		Motion.attach_button_feedback(btn, 8)
-		btn.pressed.connect(_on_select_table_theme.bind(tid))
+		var is_full := bool(tt.get("is_light", false))
+		var tile := _make_theme_tile(tt, is_full, semi)
+		_swatch_buttons[tid] = tile
+		if is_full:
+			scroll_body.add_child(tile["button"])
+		else:
+			_theme_grid.add_child(tile["button"])
 
-		var m := MarginContainer.new()
-		m.set_anchors_preset(Control.PRESET_FULL_RECT)
-		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		m.add_theme_constant_override("margin_left", 8)
-		m.add_theme_constant_override("margin_right", 8)
-		m.add_theme_constant_override("margin_top", 8)
-		m.add_theme_constant_override("margin_bottom", 8)
-		btn.add_child(m)
-
-		var vb := VBoxContainer.new()
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_theme_constant_override("separation", 7)
-		m.add_child(vb)
-
-		var preview_clip := Panel.new()
-		preview_clip.custom_minimum_size = Vector2(0, 68)
-		preview_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		preview_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-		preview_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		preview_clip.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color.WHITE, Color.TRANSPARENT, 10, 0, 0))
-		vb.add_child(preview_clip)
-
-		var mini_rect := ColorRect.new()
-		mini_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-		mini_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ThemeManager.apply_mini_table_preview(mini_rect, tt)
-		preview_clip.add_child(mini_rect)
-
-		var mini_cards_center := CenterContainer.new()
-		mini_cards_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-		mini_cards_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		preview_clip.add_child(mini_cards_center)
-
-		var mini_pair := Control.new()
-		mini_pair.custom_minimum_size = Vector2(44, 34)
-		mini_pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mini_cards_center.add_child(mini_pair)
-
-		var mc_face_col := Color(0.985, 0.976, 0.955, 1.0)
-		var mc_border := Color(0.10, 0.12, 0.22, 0.35)
-		var card_l := Panel.new()
-		card_l.size = Vector2(18, 26)
-		card_l.position = Vector2(5, 4)
-		card_l.pivot_offset = Vector2(9, 13)
-		card_l.rotation_degrees = -12.0
-		card_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_l.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(mc_face_col, mc_border, 3, 1, 3, Vector2(0, 1)))
-		var pip_l := ColorRect.new()
-		pip_l.size = Vector2(5, 5)
-		pip_l.position = Vector2(6.5, 10.5)
-		pip_l.color = Color(0.15, 0.18, 0.28, 0.85)
-		pip_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_l.add_child(pip_l)
-		mini_pair.add_child(card_l)
-
-		var card_r := Panel.new()
-		card_r.size = Vector2(18, 26)
-		card_r.position = Vector2(19, 3)
-		card_r.pivot_offset = Vector2(9, 13)
-		card_r.rotation_degrees = 11.0
-		card_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_r.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(mc_face_col, mc_border, 3, 1, 4, Vector2(0, 1)))
-		var pip_r := ColorRect.new()
-		pip_r.size = Vector2(5, 5)
-		pip_r.position = Vector2(6.5, 10.5)
-		pip_r.color = tt.get("coral", Color(0.92, 0.20, 0.36, 1.0))
-		pip_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_r.add_child(pip_r)
-		mini_pair.add_child(card_r)
-
-		var lbl := Label.new()
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lbl.add_theme_font_size_override("font_size", 12)
-		if semi != null:
-			lbl.add_theme_font_override("font", semi)
-		lbl.text = str(tt["name"])
-		vb.add_child(lbl)
-
-		var chk_badge := _make_check_badge()
-		btn.add_child(chk_badge)
-
-		_swatch_buttons[tid] = {"button": btn, "label": lbl, "check_badge": chk_badge}
-		_table_swatches_hbox.add_child(btn)
-
-	# Section 2: Card styles — strictly fixed uniform row height (ZERO height jump on selection!)
-	_reparent_safe(_card_section_label, scroll_body)
-	_card_section_label.text = "Card styles"
-	_card_section_label.add_theme_font_size_override("font_size", 14)
-
-	_reparent_safe(_card_previews_hbox, scroll_body)
-	_card_previews_hbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_card_previews_hbox.add_theme_constant_override("separation", 8)
-
-	for ct in ThemeManager.get_card_themes():
-		var cid: String = str(ct["id"])
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0.0, CARD_STYLE_FIXED_H_PORTRAIT)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.clip_contents = false
-		Motion.attach_button_feedback(btn, 8)
-		btn.pressed.connect(_on_select_card_theme.bind(cid))
-
-		var m := MarginContainer.new()
-		m.set_anchors_preset(Control.PRESET_FULL_RECT)
-		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		m.add_theme_constant_override("margin_left", 10)
-		m.add_theme_constant_override("margin_right", 12)
-		m.add_theme_constant_override("margin_top", 6)
-		m.add_theme_constant_override("margin_bottom", 6)
-		btn.add_child(m)
-
-		var hb := HBoxContainer.new()
-		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_theme_constant_override("separation", 10)
-		hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		m.add_child(hb)
-
-		# Mini face-up + back pair (28x38 each)
-		var pair_hb := HBoxContainer.new()
-		pair_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pair_hb.add_theme_constant_override("separation", 4)
-		pair_hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		hb.add_child(pair_hb)
-
-		var mini_card := PanelContainer.new()
-		mini_card.custom_minimum_size = Vector2(28, 38)
-		mini_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mini_card.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(ct["card_bg"], ct["card_border"], 6, 1, 2, Vector2(0, 1)))
-		var mf_vb := VBoxContainer.new()
-		mf_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		mf_vb.add_theme_constant_override("separation", -2)
-		mf_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var mini_lbl := Label.new()
-		mini_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		mini_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		mini_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mini_lbl.add_theme_font_size_override("font_size", 11)
-		if bold != null:
-			mini_lbl.add_theme_font_override("font", bold)
-		mini_lbl.add_theme_color_override("font_color", ct["suit_black"])
-		mini_lbl.text = "A"
-		var suit_cc := CenterContainer.new()
-		suit_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var mini_suit := SuitIconScene.new()
-		mini_suit.configure(0, ct["suit_black"], Vector2(10, 10))
-		suit_cc.add_child(mini_suit)
-		mf_vb.add_child(mini_lbl)
-		mf_vb.add_child(suit_cc)
-		mini_card.add_child(mf_vb)
-		pair_hb.add_child(mini_card)
-
-		var mini_back := PanelContainer.new()
-		mini_back.custom_minimum_size = Vector2(28, 38)
-		mini_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mini_back.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(ct["card_back"], ct["card_border"], 6, 1, 2, Vector2(0, 1)))
-		var back_dot := Label.new()
-		back_dot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		back_dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		back_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		back_dot.add_theme_font_size_override("font_size", 11)
-		back_dot.add_theme_color_override("font_color", ct["card_back_accent"])
-		back_dot.text = "✦"
-		mini_back.add_child(back_dot)
-		pair_hb.add_child(mini_back)
-
-		# Middle title + 3-word caption
-		var txt_vb := VBoxContainer.new()
-		txt_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		txt_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		txt_vb.add_theme_constant_override("separation", 1)
-		txt_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(txt_vb)
-
-		var info_lbl := Label.new()
-		info_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		info_lbl.add_theme_font_size_override("font_size", 14)
-		if semi != null:
-			info_lbl.add_theme_font_override("font", semi)
-		info_lbl.text = str(ct["name"])
-		txt_vb.add_child(info_lbl)
-
-		var cap_lbl := Label.new()
-		cap_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cap_lbl.add_theme_font_size_override("font_size", 11)
-		cap_lbl.text = str(CARD_STYLE_CAPTIONS.get(cid, "Clean card finish"))
-		txt_vb.add_child(cap_lbl)
-
-		# Right-aligned 22x22 circular checkmark (empty ring when unselected, solid Violet when selected)
-		var circle_chk := PanelContainer.new()
-		circle_chk.custom_minimum_size = Vector2(22, 22)
-		circle_chk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		circle_chk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var chk_cc := CenterContainer.new()
-		chk_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		circle_chk.add_child(chk_cc)
-		var chk_ic := UiIconScene.new()
-		chk_ic.configure("check", Color.WHITE, Vector2(12, 12))
-		chk_cc.add_child(chk_ic)
-		hb.add_child(circle_chk)
-
-		_card_preview_buttons[cid] = {
-			"button": btn,
-			"label": info_lbl,
-			"caption": cap_lbl,
-			"circle_check": circle_chk,
-			"check_icon": chk_ic,
-		}
-		_card_previews_hbox.add_child(btn)
-
-	# Section 3: Preferences (uniform toggle rows, zero empty hole!) + subtle Developer footer for FPS overlay
+	# Section 2: Native mobile grouped Preferences card + pill switches, and Developer row below
 	_sheet_prefs_label = Label.new()
 	_sheet_prefs_label.text = "Preferences"
 	_sheet_prefs_label.add_theme_font_size_override("font_size", 14)
@@ -1161,22 +1007,49 @@ func _build_customize_options() -> void:
 		_sheet_prefs_label.add_theme_font_override("font", semi)
 	scroll_body.add_child(_sheet_prefs_label)
 
+	# Keep legacy @onready toggle nodes safely parked and hidden for compatibility
 	_sheet_prefs_box = _prefs_row_hbox
-	_reparent_safe(_sheet_prefs_box, scroll_body)
-	_sheet_prefs_box.add_theme_constant_override("separation", 8)
+	_sheet_prefs_box.visible = false
+	_sheet_row_dividers.clear()
+	_sheet_setting_rows.clear()
+	_sheet_switches.clear()
 
-	_reparent_safe(_modal_sound_toggle, _sheet_prefs_box)
-	_reparent_safe(_modal_haptics_toggle, _sheet_prefs_box)
-	_reparent_safe(_modal_reduced_motion_toggle, _sheet_prefs_box)
-	for pb in [_modal_sound_toggle, _modal_haptics_toggle, _modal_reduced_motion_toggle]:
-		pb.custom_minimum_size = Vector2(0, 46)
-		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pb.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if semi != null:
-			pb.add_theme_font_override("font", semi)
-		pb.add_theme_font_size_override("font_size", 13)
+	_sheet_settings_card = PanelContainer.new()
+	_sheet_settings_card.name = "GroupedSettingsCard"
+	_sheet_settings_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_body.add_child(_sheet_settings_card)
+
+	var sc_margin := MarginContainer.new()
+	sc_margin.add_theme_constant_override("margin_left", 12)
+	sc_margin.add_theme_constant_override("margin_right", 12)
+	sc_margin.add_theme_constant_override("margin_top", 2)
+	sc_margin.add_theme_constant_override("margin_bottom", 2)
+	_sheet_settings_card.add_child(sc_margin)
+
+	var sc_vb := VBoxContainer.new()
+	sc_vb.add_theme_constant_override("separation", 0)
+	sc_margin.add_child(sc_vb)
+
+	var pref_specs := [
+		{"id": "sound", "icon": "sound_on", "title": "Sound effects", "cb": Callable(self, "_on_toggle_sound")},
+		{"id": "haptics", "icon": "haptics", "title": "Haptics", "cb": Callable(self, "_on_toggle_haptics")},
+		{"id": "motion", "icon": "motion", "title": "Reduced motion", "cb": Callable(self, "_on_toggle_reduced_motion")},
+	]
+	for idx in range(pref_specs.size()):
+		var spec: Dictionary = pref_specs[idx]
+		var rinfo := _make_settings_row(str(spec["icon"]), str(spec["title"]), spec["cb"], semi, 46.0)
+		_sheet_setting_rows[spec["id"]] = rinfo
+		_sheet_switches[spec["id"]] = rinfo["switch"]
+		sc_vb.add_child(rinfo["button"])
+		if idx < pref_specs.size() - 1:
+			var div := ColorRect.new()
+			div.custom_minimum_size = Vector2(0, 1)
+			div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_sheet_row_dividers.append(div)
+			sc_vb.add_child(div)
 
 	_sheet_dev_divider = ColorRect.new()
+	_sheet_dev_divider.visible = false
 	_sheet_dev_divider.custom_minimum_size = Vector2(0, 1)
 	_sheet_dev_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scroll_body.add_child(_sheet_dev_divider)
@@ -1188,13 +1061,220 @@ func _build_customize_options() -> void:
 		_sheet_dev_label.add_theme_font_override("font", semi)
 	scroll_body.add_child(_sheet_dev_label)
 
-	_reparent_safe(_modal_fps_toggle, scroll_body)
-	_modal_fps_toggle.custom_minimum_size = Vector2(0, 42)
-	_modal_fps_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_modal_fps_toggle.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sheet_dev_card = PanelContainer.new()
+	_sheet_dev_card.name = "DeveloperSettingsCard"
+	_sheet_dev_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_body.add_child(_sheet_dev_card)
+
+	var dc_margin := MarginContainer.new()
+	dc_margin.add_theme_constant_override("margin_left", 12)
+	dc_margin.add_theme_constant_override("margin_right", 12)
+	dc_margin.add_theme_constant_override("margin_top", 2)
+	dc_margin.add_theme_constant_override("margin_bottom", 2)
+	_sheet_dev_card.add_child(dc_margin)
+
+	var fps_rinfo := _make_settings_row("fps", "FPS overlay", Callable(self, "_on_toggle_fps"), semi, 42.0)
+	_sheet_setting_rows["fps"] = fps_rinfo
+	_sheet_switches["fps"] = fps_rinfo["switch"]
+	dc_margin.add_child(fps_rinfo["button"])
+
+
+func _make_theme_tile(tt: Dictionary, full_width: bool, semi: Font) -> Dictionary:
+	var tid: String = str(tt["id"])
+	var btn := Button.new()
+	btn.name = "ThemeTile_" + tid
+	btn.custom_minimum_size = Vector2(0.0, THEME_FULL_TILE_H if full_width else THEME_TILE_H)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	btn.clip_contents = false
+	btn.focus_mode = Control.FOCUS_NONE
+	Motion.attach_button_feedback(btn, 8)
+	btn.pressed.connect(_on_select_table_theme.bind(tid))
+
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 14 if full_width else 10)
+	m.add_theme_constant_override("margin_right", 14 if full_width else 10)
+	m.add_theme_constant_override("margin_top", 10 if full_width else 8)
+	m.add_theme_constant_override("margin_bottom", 10 if full_width else 8)
+	btn.add_child(m)
+
+	var mini_pair := Control.new()
+	mini_pair.custom_minimum_size = Vector2(68, 46)
+	mini_pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini_pair.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	var mini_back := _make_sdf_mini_card(
+		Vector2(28, 38),
+		6.0,
+		tt["card_back_fill"],
+		tt.get("card_back_border", tt["border"]),
+		1.0,
+		Color(0.0, 0.0, 0.0, 0.24)
+	)
+	mini_back.position = Vector2(9.0, 4.0)
+	mini_back.pivot_offset = Vector2(14.0, 19.0)
+	mini_back.rotation_degrees = -12.0
+	var mini_crest := TextureRect.new()
+	mini_crest.texture = CARD_CREST_TEX
+	mini_crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mini_crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mini_crest.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mini_crest.self_modulate = tt["card_back_accent"]
+	mini_crest.position = Vector2(8.0, 13.0)
+	mini_crest.size = Vector2(12.0, 12.0)
+	mini_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini_back.add_child(mini_crest)
+	mini_pair.add_child(mini_back)
+
+	var mini_face := _make_sdf_mini_card(
+		Vector2(28, 38),
+		6.0,
+		tt["card_bg"],
+		tt.get("card_border", Color(0.102, 0.114, 0.141, 0.16)),
+		0.85,
+		Color(0.0, 0.0, 0.0, 0.26)
+	)
+	mini_face.position = Vector2(31.0, 3.0)
+	mini_face.pivot_offset = Vector2(14.0, 19.0)
+	mini_face.rotation_degrees = 10.0
+	var mini_pip := TextureRect.new()
+	mini_pip.texture = SUIT_DIAMOND_TEX
+	mini_pip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mini_pip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mini_pip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mini_pip.self_modulate = tt["suit_red"]
+	mini_pip.position = Vector2(8.5, 13.5)
+	mini_pip.size = Vector2(11.0, 11.0)
+	mini_pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini_face.add_child(mini_pip)
+	mini_pair.add_child(mini_face)
+
+	var lbl := Label.new()
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.clip_text = false
+	lbl.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 13 if full_width else 12)
 	if semi != null:
-		_modal_fps_toggle.add_theme_font_override("font", semi)
-	_modal_fps_toggle.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_font_override("font", semi)
+	lbl.text = str(tt["name"])
+	lbl.add_theme_color_override("font_color", tt["text_primary"])
+
+	# 3 small swatches: [background, surface, accent]
+	var dots_hb := HBoxContainer.new()
+	dots_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	dots_hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dots_hb.add_theme_constant_override("separation", 4)
+	dots_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ring_col: Color = Color(tt["text_primary"].r, tt["text_primary"].g, tt["text_primary"].b, 0.34)
+	for dot_c in [tt["bg_main"], tt["surface_elevated"], tt["accent"]]:
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(8, 8) if full_width else Vector2(7, 7)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(dot_c, ring_col, 999, 1, 0))
+		dots_hb.add_child(dot)
+
+	if full_width:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 12)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_child(row)
+		row.add_child(mini_pair)
+
+		var mid_vb := VBoxContainer.new()
+		mid_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mid_vb.add_theme_constant_override("separation", 4)
+		mid_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(mid_vb)
+		mid_vb.add_child(lbl)
+
+		var tag_row := HBoxContainer.new()
+		tag_row.add_theme_constant_override("separation", 8)
+		tag_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+		tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mid_vb.add_child(tag_row)
+		var sub_lbl := Label.new()
+		sub_lbl.text = "Light theme"
+		sub_lbl.add_theme_font_size_override("font_size", 11)
+		if semi != null:
+			sub_lbl.add_theme_font_override("font", semi)
+		sub_lbl.add_theme_color_override("font_color", tt["text_secondary"])
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_row.add_child(sub_lbl)
+		tag_row.add_child(dots_hb)
+
+		var chk_spacer := Control.new()
+		chk_spacer.custom_minimum_size = Vector2(20, 20)
+		chk_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(chk_spacer)
+	else:
+		var vb := VBoxContainer.new()
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_theme_constant_override("separation", 6)
+		m.add_child(vb)
+
+		var preview_center := CenterContainer.new()
+		preview_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		preview_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		preview_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(preview_center)
+		preview_center.add_child(mini_pair)
+
+		var foot_hb := HBoxContainer.new()
+		foot_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		foot_hb.add_theme_constant_override("separation", 5)
+		foot_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(foot_hb)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot_hb.add_child(lbl)
+		foot_hb.add_child(dots_hb)
+
+	var chk_badge := _make_check_badge()
+	btn.add_child(chk_badge)
+
+	return {
+		"button": btn,
+		"label": lbl,
+		"check_badge": chk_badge,
+		"check_icon": chk_badge.get_meta("_check_icon"),
+		"preset": tt,
+		"full_width": full_width,
+	}
+
+
+func _make_sdf_mini_card(sz: Vector2, rad: float, fill_col: Color, inner_border_col: Color, inner_w: float, sh_col: Color) -> Control:
+	var holder := Control.new()
+	holder.size = sz
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pad := 4.0
+	var cr := ColorRect.new()
+	cr.position = Vector2(-pad, -pad)
+	cr.size = sz + Vector2(pad * 2.0, pad * 2.0)
+	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = CARD_EDGE_AA_SHADER
+	mat.set_shader_parameter("rect_size", sz)
+	mat.set_shader_parameter("shadow_pad", pad)
+	mat.set_shader_parameter("corner_radius", rad)
+	mat.set_shader_parameter("fill_color", fill_col)
+	mat.set_shader_parameter("border_color", Color.TRANSPARENT)
+	mat.set_shader_parameter("border_width", 0.0)
+	mat.set_shader_parameter("inner_border_color", inner_border_col)
+	mat.set_shader_parameter("inner_inset", 4.0)
+	mat.set_shader_parameter("inner_width", inner_w)
+	mat.set_shader_parameter("rim_alpha", 0.14)
+	mat.set_shader_parameter("rim_color", Color.WHITE)
+	mat.set_shader_parameter("shadow_color", sh_col)
+	mat.set_shader_parameter("shadow_size", 3.0)
+	mat.set_shader_parameter("shadow_offset", Vector2(0.0, 1.5))
+	mat.set_shader_parameter("sheen_strength", 0.04)
+	cr.material = mat
+	holder.add_child(cr)
+	return holder
 
 
 func _make_check_badge() -> PanelContainer:
@@ -1213,6 +1293,7 @@ func _make_check_badge() -> PanelContainer:
 	var ic := UiIconScene.new()
 	ic.configure("check", Color.WHITE, Vector2(11, 11))
 	cc.add_child(ic)
+	badge.set_meta("_check_icon", ic)
 	return badge
 
 
@@ -1240,94 +1321,102 @@ func _on_haptics_setting_changed(_enabled: bool) -> void:
 	_refresh_customize_toggles_style()
 
 
-func _make_appearance_sheet_stylebox(bg: Color, border: Color, is_port: bool) -> StyleBoxFlat:
+func _on_auto_rotate_changed(_enabled: bool) -> void:
+	_refresh_customize_toggles_style()
+
+
+func _make_appearance_sheet_stylebox(bg: Color, border_col: Color, is_port: bool) -> StyleBoxFlat:
+	var tt := ThemeManager.get_table_theme()
+	var sh: Color = tt.get("shadow", Color(0.0, 0.0, 0.0, 0.44))
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(bg.r, bg.g, bg.b, 1.0)
-	sb.border_color = border
+	sb.border_color = border_col
+	sb.set_border_width_all(1 if border_col != Color.TRANSPARENT else 0)
 	if is_port:
-		sb.border_width_left = 0
-		sb.border_width_right = 0
-		sb.border_width_top = 1
-		sb.border_width_bottom = 0
-		sb.corner_radius_top_left = 24
-		sb.corner_radius_top_right = 24
+		sb.corner_radius_top_left = 26
+		sb.corner_radius_top_right = 26
 		sb.corner_radius_bottom_left = 0
 		sb.corner_radius_bottom_right = 0
-		sb.shadow_size = 18
+		sb.shadow_size = 20
 		sb.shadow_offset = Vector2(0.0, -4.0)
-		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+		sb.shadow_color = sh
 	else:
-		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(20)
-		sb.shadow_size = 22
-		sb.shadow_offset = Vector2(0.0, 8.0)
-		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+		sb.set_corner_radius_all(26)
+		sb.shadow_size = 24
+		sb.shadow_offset = Vector2(0.0, 10.0)
+		sb.shadow_color = sh
 	return sb
 
 
 func _apply_theme(animate: bool) -> void:
 	var tt := ThemeManager.get_table_theme()
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
+	var sec_col: Color = tt["text_secondary"]
 	var muted_col: Color = tt["text_muted"]
 	var accent: Color = tt["accent"]
-	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_elev: Color = tt.get("border_elevated", Color(1, 1, 1, 0.12))
+	var accent_fg: Color = tt["accent_text"]
+	var primary_btn: Color = tt["primary_btn"]
+	var primary_fg: Color = tt["primary_btn_text"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
+	var border_std: Color = tt["border"]
 	var is_light := bool(tt.get("is_light", false))
+	var icon_accent: Color = primary_btn if is_light else accent
 
 	# Clean edge-to-edge atmospheric gradient — NO stray oval table rail border on HubMain!
 	ThemeManager.apply_table_backdrop(_background, animate, false, Vector2(0.5, 0.2), 0.0, 0.16, false)
 
-	_brand_dot.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color(accent.r, accent.g, accent.b, 0.16), tt.get("border_violet", border_std), 999, 1, 0))
-	if _brand_suit_icon != null:
-		_brand_suit_icon.suit_color = accent
-	_brand_glyph.add_theme_color_override("font_color", accent)
+	_brand_dot.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(elevated, border_std, 10, 1, 0))
+	_brand_glyph.add_theme_color_override("font_color", icon_accent)
 	_app_title_label.add_theme_color_override("font_color", text_col)
 
-	_fps_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(elevated, border_std, 999, 1, 4, Vector2(0, 2)))
+	_fps_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(elevated, border_std, 999, 1, 6, Vector2(0, 2)))
 	_fps_label.add_theme_color_override("font_color", sec_col)
 
-	ThemeManager.style_button(_sound_btn, elevated, border_std, text_col, 999, 1, 4)
-	ThemeManager.style_button(_customize_btn, elevated, border_std, text_col, 999, 1, 4)
-	_set_badge_color(_sound_btn, text_col, tt["coral"] if ThemeManager.sound_muted else sec_col)
-	_set_badge_color(_customize_btn, text_col, tt.get("cyan", accent))
+	ThemeManager.style_button(_sound_btn, surface, border_std, text_col, 999, 1, 4)
+	ThemeManager.style_button(_customize_btn, surface, border_std, text_col, 999, 1, 4)
+	_set_badge_color(_sound_btn, text_col, tt["error"] if ThemeManager.sound_muted else sec_col)
+	_set_badge_color(_customize_btn, text_col, icon_accent)
 
-	# Unified 16px card radius across Showcase & Setup
-	ThemeManager.morph_panel_style(_hero_card, surface, border_std, 16, 1, 8, Vector2(0, 3), animate, 0.22)
-	ThemeManager.morph_panel_style(_hero_bg_clip, surface, Color.TRANSPARENT, 16, 0, 0, Vector2.ZERO, animate, 0.22)
+	# Elevated Bento Hero card with restrained subtle depth and themed border
+	ThemeManager.morph_panel_style(_hero_card, surface, border_std, 24, 1, 14, Vector2(0, 6), animate, 0.22)
+	ThemeManager.morph_panel_style(_hero_bg_clip, surface, Color.TRANSPARENT, 24, 0, 0, Vector2.ZERO, animate, 0.22)
+	ThemeManager.attach_specular_rim(_hero_card, 24, 0.14, 0.03)
 	_update_hero_gradient(tt)
 	_update_fan_glow_colors(tt)
 	_selected_game_title.add_theme_color_override("font_color", text_col)
 	_selected_game_desc.add_theme_color_override("font_color", sec_col)
-	ThemeManager.morph_panel_style(_hero_summary_pill, tt.get("bg_secondary", elevated), border_std, 999, 1, 0, Vector2.ZERO, animate, 0.22)
+	ThemeManager.morph_panel_style(_hero_summary_pill, elevated, border_std, 999, 1, 0, Vector2.ZERO, animate, 0.22)
+	ThemeManager.attach_specular_rim(_hero_summary_pill, 999, 0.12, 0.02)
 	_hero_summary_label.add_theme_color_override("font_color", sec_col)
 
 	for cv in _hero_cards:
 		cv.apply_theme_colors()
 
-	ThemeManager.morph_panel_style(_setup_card, surface, border_std, 16, 1, 8, Vector2(0, 3), animate, 0.22)
+	ThemeManager.morph_panel_style(_setup_card, surface, border_std, 24, 1, 12, Vector2(0, 4), animate, 0.22)
 	_rules_title.add_theme_color_override("font_color", text_col)
-	_rule_summary_label.add_theme_color_override("font_color", muted_col if not is_light else sec_col)
+	_rule_summary_label.add_theme_color_override("font_color", sec_col)
 	_decks_title.add_theme_color_override("font_color", text_col)
 	_players_title.add_theme_color_override("font_color", text_col)
 	_action_divider.color = border_std
 
-	ThemeManager.style_button(_lan_btn, elevated, border_elev, text_col, 14, 1, 4)
-	ThemeManager.style_button(_online_btn, elevated, border_elev, text_col, 14, 1, 4)
-	ThemeManager.style_button(_bots_btn, accent, tt.get("border_violet", accent), on_accent, 14, 1, 10)
-	_set_badge_color(_lan_btn, text_col, tt.get("cyan", accent))
-	_set_badge_color(_online_btn, text_col, sec_col)
-	_set_badge_color(_bots_btn, on_accent, on_accent)
+	var sec_action_bg: Color = tt.get("lan_online_bg", elevated)
+	var sec_action_fg: Color = tt.get("lan_online_text", text_col)
+	var sec_action_border := Color.TRANSPARENT if is_light else border_std
+	var sec_action_bw := 0 if is_light else 1
+	ThemeManager.style_button(_lan_btn, sec_action_bg, sec_action_border, sec_action_fg, 999, sec_action_bw, 6)
+	ThemeManager.style_button(_online_btn, sec_action_bg, sec_action_border, sec_action_fg, 999, sec_action_bw, 6)
+	ThemeManager.style_button(_bots_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 12)
+	_set_badge_color(_lan_btn, sec_action_fg, sec_action_fg if is_light else accent)
+	_set_badge_color(_online_btn, sec_action_fg, sec_action_fg if is_light else sec_col)
+	_set_badge_color(_bots_btn, primary_fg, primary_fg)
 
-	# 100% solid opaque modals (#101422 dark sheet or theme surface on light themes)
-	var sheet_bg := surface if is_light else Color("#101422")
+	# 100% solid opaque elevated sheets
 	var solid_modal := Color(surface.r, surface.g, surface.b, 1.0)
-	_customize_overlay.color = Color(0.0, 0.0, 0.0, 0.65)
-	_custom_overlay.color = Color(0.0, 0.0, 0.0, 0.65)
-	_modal_panel.add_theme_stylebox_override("panel", _make_appearance_sheet_stylebox(sheet_bg, border_elev, _is_portrait))
+	var scrim_col := Motion.get_scrim_color(-1.0)
+	_customize_overlay.color = scrim_col
+	_custom_overlay.color = scrim_col
+	_modal_panel.add_theme_stylebox_override("panel", _make_appearance_sheet_stylebox(solid_modal, border_std, _is_portrait))
 	if _sheet_handle != null:
 		_sheet_handle.color = Color(muted_col.r, muted_col.g, muted_col.b, 0.55)
 	_modal_title.add_theme_color_override("font_color", text_col)
@@ -1335,15 +1424,22 @@ func _apply_theme(animate: bool) -> void:
 	_card_section_label.add_theme_color_override("font_color", sec_col)
 	if _sheet_prefs_label != null:
 		_sheet_prefs_label.add_theme_color_override("font_color", sec_col)
+	if _sheet_settings_card != null:
+		_sheet_settings_card.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(elevated, border_std, 18, 1, 0))
+	if _sheet_dev_card != null:
+		_sheet_dev_card.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(elevated, border_std, 18, 1, 0))
+	var hairline := border_std
+	for div_c in _sheet_row_dividers:
+		div_c.color = hairline
 	if _sheet_dev_divider != null:
-		_sheet_dev_divider.color = border_std
+		_sheet_dev_divider.color = hairline
 	if _sheet_dev_label != null:
 		_sheet_dev_label.add_theme_color_override("font_color", muted_col)
-	ThemeManager.style_button(_modal_close_btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 6)
+	ThemeManager.style_button(_modal_close_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 6)
 
-	ThemeManager.morph_panel_style(_custom_modal_panel, solid_modal, border_elev, 20, 1, 22, Vector2(0, 8), animate, 0.22)
+	ThemeManager.morph_panel_style(_custom_modal_panel, solid_modal, border_std, 26, 1, 26, Vector2(0, 10), animate, 0.22)
 	_custom_title.add_theme_color_override("font_color", text_col)
-	ThemeManager.style_button(_custom_apply_btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 6)
+	ThemeManager.style_button(_custom_apply_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 6)
 	for child in _custom_modal_panel.find_children("*Lbl", "Label", true, false):
 		(child as Label).add_theme_color_override("font_color", sec_col)
 
@@ -1367,60 +1463,59 @@ func _set_badge_color(btn: Button, txt_col: Color, icon_col: Color) -> void:
 
 
 func _style_option_pill(btn: Button, active: bool, tt: Dictionary) -> void:
-	var surface: Color = tt["bg_surface"]
-	var pill_bg: Color = tt["bg_elevated"]
+	var pill_bg: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
-	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_sel: Color = tt.get("border_violet", accent)
+	var accent_fg: Color = tt["accent_text"]
+	var primary_btn: Color = tt["primary_btn"]
+	var sec_col: Color = tt["text_secondary"]
+	var border_std: Color = tt["border"]
+	var is_light := bool(tt.get("is_light", false))
 
-	var sel_fill := surface.lerp(accent, 0.22)
-	# Constant 2px border width on active & normal avoids any subtle jump
+	var sel_border: Color = primary_btn if is_light else Color.TRANSPARENT
+	var sel_bw := 2 if is_light else 0
 	ThemeManager.style_button(
 		btn,
-		sel_fill if active else pill_bg,
-		border_sel if active else border_std,
-		text_col if active else sec_col,
-		12,
-		2 if active else 1,
-		4 if active else 0
+		accent if active else pill_bg,
+		sel_border if active else border_std,
+		accent_fg if active else sec_col,
+		14,
+		sel_bw if active else 1,
+		6 if active else 0
 	)
 	if btn.has_meta("_opt_label"):
 		var lbl := btn.get_meta("_opt_label") as Label
 		if lbl != null:
-			lbl.add_theme_color_override("font_color", text_col if active else sec_col)
+			lbl.add_theme_color_override("font_color", accent_fg if active else sec_col)
 	if btn.has_meta("_opt_ind"):
 		var ind := btn.get_meta("_opt_ind") as UiIconScene
 		if ind != null:
 			ind.visible = active
-			ind.icon_color = accent.lerp(text_col, 0.35)
+			ind.icon_color = accent_fg
 
 
 func _update_hero_gradient(tt: Dictionary) -> void:
-	var surface: Color = tt["bg_surface"]
-	var accent: Color = tt.get("accent_deep", tt["accent"])
-	var trim: Color = tt.get("trim_color", accent)
-	var sheened := surface.lerp(trim if bool(tt.get("is_light", false)) else accent, 0.08 if bool(tt.get("is_light", false)) else 0.14)
+	var surface: Color = tt["surface_elevated"]
+	var top_col: Color = tt.get("hero_top", surface.lerp(tt["accent"], 0.10))
+	var bot_col: Color = tt.get("hero_bottom", surface)
 	var grad := Gradient.new()
-	grad.set_color(0, surface)
-	grad.set_color(1, sheened)
+	grad.set_color(0, top_col)
+	grad.set_color(1, bot_col)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
-	tex.fill_from = Vector2(0.0, 0.05)
-	tex.fill_to = Vector2(1.0, 0.95)
+	tex.fill_from = Vector2(0.15, 0.0)
+	tex.fill_to = Vector2(0.85, 1.0)
 	_hero_gradient.texture = tex
 
 
 func _refresh_game_tabs_style() -> void:
 	var tt := ThemeManager.get_table_theme()
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
+	var surface_sec: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
-	var text_col: Color = tt["text_primary"]
+	var accent_fg: Color = tt["accent_text"]
+	var primary_btn: Color = tt["primary_btn"]
 	var muted_col: Color = tt["text_muted"]
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_sel: Color = tt.get("border_violet", accent)
+	var border_std: Color = tt["border"]
+	var is_light := bool(tt.get("is_light", false))
 
 	for gid_var in _game_tab_refs.keys():
 		var info: Dictionary = _game_tab_refs[gid_var]
@@ -1431,12 +1526,12 @@ func _refresh_game_tabs_style() -> void:
 		var lbl: Label = badge["label"]
 		var ic: UiIconScene = badge["icon"]
 		if is_active:
-			var active_fill := surface.lerp(accent, 0.24)
-			ThemeManager.style_button(btn, active_fill, border_sel, text_col, 999, 1, 4)
-			lbl.add_theme_color_override("font_color", text_col)
-			ic.icon_color = tt.get("cyan", accent)
+			var active_border: Color = primary_btn if is_light else Color.TRANSPARENT
+			ThemeManager.style_button(btn, accent, active_border, accent_fg, 999, 2 if is_light else 0, 6)
+			lbl.add_theme_color_override("font_color", accent_fg)
+			ic.icon_color = accent_fg
 		else:
-			ThemeManager.style_button(btn, Color(elevated.r, elevated.g, elevated.b, 0.55), border_std, muted_col, 999, 1, 0)
+			ThemeManager.style_button(btn, Color(surface_sec.r, surface_sec.g, surface_sec.b, 0.72), border_std, muted_col, 999, 1, 0)
 			lbl.add_theme_color_override("font_color", muted_col)
 			ic.icon_color = muted_col
 
@@ -1498,73 +1593,176 @@ func _refresh_custom_modal_style() -> void:
 
 
 func _refresh_customize_highlights() -> void:
-	var tt := ThemeManager.get_table_theme()
-	var pill_bg: Color = tt["bg_pill"]
-	var elevated: Color = tt["bg_surface"].lerp(tt["accent"], 0.16)
-	var accent: Color = tt["accent"]
-	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var muted_col: Color = tt["text_muted"]
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_elev: Color = tt.get("border_elevated", Color(1, 1, 1, 0.14))
-
-	var badge_violet := Color(0.455, 0.482, 1.0, 1.0) # #747BFF consistent violet selection
-	var badge_sb := ThemeManager.make_stylebox(badge_violet, Color.TRANSPARENT, 999, 0, 2, Vector2(0, 1))
 	for tid in _swatch_buttons.keys():
 		var item: Dictionary = _swatch_buttons[tid]
 		var btn: Button = item["button"]
 		var lbl: Label = item["label"]
 		var chk_badge: PanelContainer = item["check_badge"]
-		var is_cur := str(tid) == ThemeManager.current_table_theme_id
-		var fill := elevated if is_cur else pill_bg
-		# Constant border_w=2 keeps every theme preview card identically sized
-		ThemeManager.style_button(btn, fill, accent if is_cur else border_std, text_col if is_cur else sec_col, 14, 2, 4 if is_cur else 0)
-		lbl.add_theme_color_override("font_color", text_col if is_cur else sec_col)
-		chk_badge.visible = is_cur
-		chk_badge.add_theme_stylebox_override("panel", badge_sb)
-
-	var ring_empty_sb := ThemeManager.make_stylebox(Color.TRANSPARENT, border_elev, 999, 2, 0)
-	for cid in _card_preview_buttons.keys():
-		var item: Dictionary = _card_preview_buttons[cid]
-		var btn: Button = item["button"]
-		var lbl: Label = item["label"]
-		var cap_lbl: Label = item["caption"]
-		var circle_chk: PanelContainer = item["circle_check"]
 		var chk_ic: UiIconScene = item["check_icon"]
-		var is_cur := str(cid) == ThemeManager.current_card_theme_id
-		var fill := elevated if is_cur else pill_bg
-		# STRICT identical border width (2px) & shadow so height/content rect NEVER shifts on selection!
-		ThemeManager.style_button(btn, fill, accent if is_cur else border_std, text_col if is_cur else sec_col, 14, 2, 0)
-		lbl.add_theme_color_override("font_color", text_col if is_cur else sec_col)
-		cap_lbl.add_theme_color_override("font_color", sec_col if is_cur else muted_col)
-		circle_chk.add_theme_stylebox_override("panel", badge_sb if is_cur else ring_empty_sb)
-		chk_ic.visible = is_cur
+		var preset: Dictionary = item["preset"]
+		var tile_bg: Color = preset["bg_main"]
+		var tile_ink: Color = preset["text_primary"]
+		var tile_accent: Color = preset["accent"]
+		var tile_on_accent: Color = preset["accent_text"]
+		var tile_border: Color = preset["border"]
+		var is_cur := str(tid) == ThemeManager.current_table_theme_id
+		var border_col := tile_accent if is_cur else tile_border
+		var border_w := 2 if is_cur else 1
+		ThemeManager.style_button(btn, tile_bg, border_col, tile_ink, 20, border_w, 6 if is_cur else 2)
+		lbl.add_theme_color_override("font_color", tile_ink)
+		chk_badge.visible = is_cur
+		if is_cur:
+			chk_badge.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tile_accent, Color.TRANSPARENT, 999, 0, 2, Vector2(0, 1)))
+			if chk_ic != null:
+				chk_ic.icon_color = tile_on_accent
 
 
 func _refresh_customize_toggles_style() -> void:
 	var tt := ThemeManager.get_table_theme()
-	var pill_bg: Color = tt["bg_pill"]
+	var pill_bg: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
+	var accent_fg: Color = tt["accent_text"]
+	var primary_btn: Color = tt["primary_btn"]
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_sel: Color = tt.get("border_violet", accent)
-
-	_modal_sound_toggle.text = "Sound effects: %s" % ("Off" if ThemeManager.sound_muted else "On")
-	_modal_haptics_toggle.text = "Haptics: %s" % ("On" if Motion.haptics_enabled else "Off")
-	_modal_reduced_motion_toggle.text = "Reduced motion: %s" % ("On" if Motion.reduced_motion else "Off")
-	_modal_fps_toggle.text = "FPS overlay: %s" % ("On" if ThemeManager.fps_overlay_enabled else "Off")
+	var sec_col: Color = tt["text_secondary"]
+	var muted_col: Color = tt["text_muted"]
+	var border_std: Color = tt["border"]
+	var is_light := bool(tt.get("is_light", false))
 
 	var sound_on := not ThemeManager.sound_muted
 	var hap_on := Motion.haptics_enabled
 	var rm_on := Motion.reduced_motion
 	var fps_on := ThemeManager.fps_overlay_enabled
-	var surface: Color = tt["bg_surface"]
-	var act_bg: Color = surface.lerp(accent, 0.22)
-	ThemeManager.style_button(_modal_sound_toggle, act_bg if sound_on else pill_bg, border_sel if sound_on else border_std, text_col if sound_on else sec_col, 12, 1, 0)
-	ThemeManager.style_button(_modal_haptics_toggle, act_bg if hap_on else pill_bg, border_sel if hap_on else border_std, text_col if hap_on else sec_col, 12, 1, 0)
-	ThemeManager.style_button(_modal_reduced_motion_toggle, act_bg if rm_on else pill_bg, border_sel if rm_on else border_std, text_col if rm_on else sec_col, 12, 1, 0)
-	ThemeManager.style_button(_modal_fps_toggle, act_bg if fps_on else pill_bg, border_sel if fps_on else border_std, text_col if fps_on else sec_col, 12, 1, 0)
+
+	_modal_sound_toggle.text = "Sound effects: %s" % ("On" if sound_on else "Off")
+	_modal_haptics_toggle.text = "Haptics: %s" % ("On" if hap_on else "Off")
+	_modal_reduced_motion_toggle.text = "Reduced motion: %s" % ("On" if rm_on else "Off")
+	_modal_fps_toggle.text = "FPS overlay: %s" % ("On" if fps_on else "Off")
+
+	var state_map := {
+		"sound": sound_on,
+		"haptics": hap_on,
+		"motion": rm_on,
+		"fps": fps_on,
+	}
+	var off_track: Color = tt["toggle_off"]
+	var thumb_col := Color.WHITE
+	for rid in _sheet_setting_rows.keys():
+		var rinfo: Dictionary = _sheet_setting_rows[rid]
+		var rbtn: Button = rinfo["button"]
+		var r_icon: UiIconScene = rinfo["icon"]
+		var r_lbl: Label = rinfo["label"]
+		var r_sw: PillToggleSwitch = rinfo["switch"]
+		var is_on := bool(state_map.get(rid, false))
+		var is_dev := str(rid) == "fps"
+		var hov_col := Color(text_col.r, text_col.g, text_col.b, 0.06)
+		ThemeManager.style_button(rbtn, Color.TRANSPARENT, Color.TRANSPARENT, text_col, 10, 0, 0)
+		rbtn.add_theme_stylebox_override("hover", ThemeManager.make_stylebox(hov_col, Color.TRANSPARENT, 10, 0, 0))
+		rbtn.add_theme_stylebox_override("pressed", ThemeManager.make_stylebox(hov_col, Color.TRANSPARENT, 10, 0, 0))
+		r_lbl.add_theme_color_override("font_color", muted_col if (is_dev and not is_on) else text_col)
+		if str(rid) == "sound":
+			r_icon.kind = "sound_on" if is_on else "sound_off"
+		var active_ic_col: Color = primary_btn if is_light else accent
+		r_icon.icon_color = active_ic_col if is_on else (muted_col if is_dev else sec_col)
+		r_sw.apply_theme_colors(accent, off_track, border_std, thumb_col, accent_fg, sec_col, tt["bg_main"])
+		r_sw.set_checked_immediate(is_on)
+
+	ThemeManager.style_button(_modal_sound_toggle, accent if sound_on else pill_bg, border_std, accent_fg if sound_on else sec_col, 12, 1, 0)
+	ThemeManager.style_button(_modal_haptics_toggle, accent if hap_on else pill_bg, border_std, accent_fg if hap_on else sec_col, 12, 1, 0)
+	ThemeManager.style_button(_modal_reduced_motion_toggle, accent if rm_on else pill_bg, border_std, accent_fg if rm_on else sec_col, 12, 1, 0)
+	ThemeManager.style_button(_modal_fps_toggle, accent if fps_on else pill_bg, border_std, accent_fg if fps_on else sec_col, 12, 1, 0)
+
+
+func _make_settings_row(icon_kind: String, title_text: String, cb: Callable, font_res: Font, row_h: float) -> Dictionary:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0, row_h)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.pressed.connect(cb)
+
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 4)
+	m.add_theme_constant_override("margin_right", 4)
+	btn.add_child(m)
+
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(hb)
+
+	var ic := UiIconScene.new()
+	ic.configure(icon_kind, Color.WHITE, Vector2(18, 18))
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(ic)
+
+	var lbl := Label.new()
+	lbl.text = title_text
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 14 if row_h >= 46.0 else 13)
+	if font_res != null:
+		lbl.add_theme_font_override("font", font_res)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(lbl)
+
+	var sw := ToggleSwitchScene.new()
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(sw)
+
+	return {"button": btn, "icon": ic, "label": lbl, "switch": sw}
+
+
+func _on_theme_rail_scrolled(_val: float) -> void:
+	if _theme_press_active and _sheet_theme_scroll != null:
+		if absi(_sheet_theme_scroll.scroll_horizontal - _theme_press_scroll_x) >= 8:
+			_theme_press_active = false
+	_update_theme_rail_fade()
+
+
+func _on_theme_tile_gui_input(event: InputEvent, tid: String, _btn: Button) -> void:
+	if _sheet_theme_scroll == null:
+		return
+	if event is InputEventMouseMotion and _theme_press_active and _theme_press_tid == tid:
+		var mm := event as InputEventMouseMotion
+		var dist := mm.global_position.distance_to(_theme_press_pos)
+		var scroll_d := absi(_sheet_theme_scroll.scroll_horizontal - _theme_press_scroll_x)
+		if dist >= 12.0 or scroll_d >= 8:
+			_theme_press_active = false
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var mb := event as InputEventMouseButton
+		var cur_scroll := _sheet_theme_scroll.scroll_horizontal
+		if mb.pressed:
+			_theme_press_active = true
+			_theme_press_tid = tid
+			_theme_press_pos = mb.global_position
+			_theme_press_scroll_x = cur_scroll
+		elif _theme_press_active and _theme_press_tid == tid:
+			_theme_press_active = false
+			if mb.global_position.distance_to(_theme_press_pos) < 12.0 and absi(cur_scroll - _theme_press_scroll_x) < 8:
+				_on_select_table_theme(tid)
+
+
+func _update_theme_rail_fade() -> void:
+	if _sheet_theme_fade_right == null or _sheet_theme_scroll == null:
+		return
+	var hbar := _sheet_theme_scroll.get_h_scroll_bar()
+	var bar_max := (hbar.max_value - hbar.page) if hbar != null else 0.0
+	var content_w := _sheet_theme_wrap.get_combined_minimum_size().x if _sheet_theme_wrap != null else (_table_swatches_hbox.get_combined_minimum_size().x if _table_swatches_hbox != null else 0.0)
+	var layout_max := content_w - _sheet_theme_scroll.size.x
+	var max_s := maxf(0.0, maxf(bar_max, layout_max))
+	var cur := float(_sheet_theme_scroll.scroll_horizontal)
+	_sheet_theme_fade_right.visible = max_s > 4.0 and cur < max_s - 2.0
+
+
+func _on_toggle_auto_rotate() -> void:
+	var nxt := ViewportManager.toggle_auto_rotate()
+	if _sfx != null and not ThemeManager.sound_muted:
+		_sfx.play_sfx("toggle_on" if nxt else "toggle_off", 8)
 
 
 func _sync_sound_buttons() -> void:
@@ -1587,22 +1785,25 @@ func _on_toggle_sound() -> void:
 	ThemeManager.set_sound_muted(not ThemeManager.sound_muted)
 	ThemeManager.vibrate_tap(8)
 	if not ThemeManager.sound_muted and _sfx != null:
-		_sfx.play_sfx("select")
+		_sfx.play_sfx("toggle_on")
 
 
 func _on_toggle_reduced_motion() -> void:
-	Motion.toggle_reduced_motion()
-	_play_tap_feedback(8)
+	var nxt := Motion.toggle_reduced_motion()
+	if _sfx != null and not ThemeManager.sound_muted:
+		_sfx.play_sfx("toggle_on" if nxt else "toggle_off", 8)
 
 
 func _on_toggle_haptics() -> void:
-	Motion.toggle_haptics()
-	_play_tap_feedback(12)
+	var nxt := Motion.toggle_haptics()
+	if _sfx != null and not ThemeManager.sound_muted:
+		_sfx.play_sfx("toggle_on" if nxt else "toggle_off", 12)
 
 
 func _on_toggle_fps() -> void:
 	ThemeManager.set_fps_overlay_enabled(not ThemeManager.fps_overlay_enabled)
-	_play_tap_feedback(8)
+	if _sfx != null and not ThemeManager.sound_muted:
+		_sfx.play_sfx("toggle_on" if ThemeManager.fps_overlay_enabled else "toggle_off", 8)
 
 
 func _set_custom_caller(mode: int) -> void:
@@ -1654,16 +1855,21 @@ func _open_customize() -> void:
 		if vp_h < 100.0:
 			vp_h = 915.0
 		var sheet_h := absf(_modal_panel.offset_top)
+		var target_y := roundf(vp_h - sheet_h)
+		_modal_panel.scale = Vector2.ONE
+		Motion.animate_frosted_in(_customize_overlay, 0.74, Motion.DUR_SCRIM_BLUR)
 		if Motion.reduced_motion or not is_inside_tree():
-			_customize_overlay.color = Color(0.0, 0.0, 0.0, 0.65)
-			_modal_panel.position.y = vp_h - sheet_h
+			_modal_panel.position = Vector2(0.0, target_y)
 			return
-		_customize_overlay.color = Color(0.0, 0.0, 0.0, 0.0)
-		_modal_panel.position.y = vp_h
+		_modal_panel.position = Vector2(0.0, roundf(vp_h))
 		_sheet_tweener = create_tween()
-		_sheet_tweener.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_sheet_tweener.tween_property(_customize_overlay, "color:a", 0.65, Motion.DUR_MODAL_ENTER)
-		_sheet_tweener.parallel().tween_property(_modal_panel, "position:y", vp_h - sheet_h, Motion.DUR_MODAL_ENTER)
+		_sheet_tweener.set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_sheet_tweener.tween_property(_modal_panel, "position:y", target_y, Motion.DUR_MODAL_ENTER)
+		_sheet_tweener.tween_callback(func() -> void:
+			if is_instance_valid(_modal_panel):
+				_modal_panel.position = Vector2(0.0, target_y)
+				_modal_panel.scale = Vector2.ONE
+		)
 	else:
 		Motion.open_modal(_customize_overlay, _modal_panel, Motion.DUR_MODAL_ENTER)
 
@@ -1673,23 +1879,23 @@ func _close_customize() -> void:
 	if _is_portrait:
 		if _sheet_tweener != null and _sheet_tweener.is_valid():
 			_sheet_tweener.kill()
+		Motion.animate_frosted_out(_customize_overlay, Callable(), Motion.DUR_MODAL_EXIT)
 		if Motion.reduced_motion or not is_inside_tree():
 			_customize_overlay.visible = false
-			_customize_overlay.color = Color(0.0, 0.0, 0.0, 0.65)
 			return
 		var vp_h := ViewportManager.logical_size.y
 		if vp_h < 100.0:
 			vp_h = 915.0
 		_sheet_tweener = create_tween()
 		_sheet_tweener.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		_sheet_tweener.tween_property(_customize_overlay, "color:a", 0.0, Motion.DUR_MODAL_EXIT)
-		_sheet_tweener.parallel().tween_property(_modal_panel, "position:y", vp_h, Motion.DUR_MODAL_EXIT)
+		_sheet_tweener.tween_property(_modal_panel, "position:y", vp_h, Motion.DUR_MODAL_EXIT)
 		_sheet_tweener.tween_callback(func() -> void:
-			_customize_overlay.visible = false
-			_customize_overlay.color = Color(0.0, 0.0, 0.0, 0.65)
-			var sh := absf(_modal_panel.offset_top)
-			_modal_panel.offset_bottom = 0.0
-			_modal_panel.offset_top = -sh
+			if is_instance_valid(_customize_overlay):
+				_customize_overlay.visible = false
+			if is_instance_valid(_modal_panel):
+				var sh := absf(_modal_panel.offset_top)
+				_modal_panel.offset_bottom = 0.0
+				_modal_panel.offset_top = -sh
 		)
 	else:
 		Motion.close_modal(_customize_overlay, _modal_panel, Callable(), Motion.DUR_MODAL_EXIT)
@@ -1703,11 +1909,6 @@ func _on_overlay_gui_input(event: InputEvent) -> void:
 
 func _on_select_table_theme(theme_id: String) -> void:
 	ThemeManager.set_table_theme(theme_id)
-	_play_tap_feedback(10)
-
-
-func _on_select_card_theme(theme_id: String) -> void:
-	ThemeManager.set_card_theme(theme_id)
 	_play_tap_feedback(10)
 
 

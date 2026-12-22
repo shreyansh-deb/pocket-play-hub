@@ -157,6 +157,10 @@ func _audit_bluff_table_all_viewports() -> void:
 			var lay26: Dictionary = _table.call("compute_hand_layout_for_mode", avail_w, 26, true)
 			_assert(float(lay13["step"]) >= 25.0, "%s: 13-card hand step >= 25 (%.1f)" % [tag, float(lay13["step"])])
 			_assert(bool(lay26["needs_scroll"]) and float(lay26["step"]) >= 32.0, "%s: 26-card hand scrolls cleanly (step=%.1f)" % [tag, float(lay26["step"])])
+			if int(vp.x) == 412:
+				_table.call("_update_scroll_fades")
+				var p_strack := _table.get("_p_scroll_track") as Control
+				_assert(p_strack != null and p_strack.visible, "%s: 3px Zone 4 scroll indicator visible on 26-card hand" % tag)
 			# Declare Rank bottom sheet fits width
 			_assert(p_sheet != null and p_sheet.get_combined_minimum_size().x <= vp.x + 1.0, "%s: Declare Rank bottom sheet fits width (%.1f <= %.1f)" % [tag, p_sheet.get_combined_minimum_size().x if p_sheet != null else 0.0, vp.x])
 		else:

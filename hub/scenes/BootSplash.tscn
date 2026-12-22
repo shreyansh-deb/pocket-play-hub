@@ -1,0 +1,114 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://hub/scenes/BootSplash.gd" id="1_bs"]
+
+[node name="BootSplash" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_bs")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0353, 0.0431, 0.0706, 1)
+
+[node name="AmbientBloom" type="TextureRect" parent="."]
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -260.0
+offset_right = 260.0
+offset_bottom = 260.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SplashRoot" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BridgeWrap" type="TextureRect" parent="SplashRoot"]
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="LeftP" type="TextureRect" parent="SplashRoot"]
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RightQ" type="TextureRect" parent="SplashRoot"]
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DpadGlow" type="TextureRect" parent="SplashRoot"]
+modulate = Color(1, 1, 1, 0)
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ButtonsGlow" type="TextureRect" parent="SplashRoot"]
+modulate = Color(1, 1, 1, 0)
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DpadIcon" type="TextureRect" parent="SplashRoot"]
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ButtonsIcon" type="TextureRect" parent="SplashRoot"]
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="OcketMask" type="Control" parent="SplashRoot"]
+clip_contents = true
+layout_mode = 0
+mouse_filter = 2
+
+[node name="OcketLabel" type="Label" parent="SplashRoot/OcketMask"]
+layout_mode = 0
+mouse_filter = 2
+text = "ocket"
+
+[node name="LayMask" type="Control" parent="SplashRoot"]
+clip_contents = true
+layout_mode = 0
+mouse_filter = 2
+
+[node name="LayLabel" type="Label" parent="SplashRoot/LayMask"]
+layout_mode = 0
+mouse_filter = 2
+text = "lay"

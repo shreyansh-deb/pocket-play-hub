@@ -78,78 +78,168 @@ func _run_theme_and_autoload_checks() -> void:
 		motion.call("set_haptics_enabled", not prev_hap)
 		_assert(bool(motion.get("haptics_enabled")) == (not prev_hap), "Motion.haptics_enabled toggles cleanly")
 		motion.call("set_haptics_enabled", prev_hap)
-		_assert(is_equal_approx(float(motion.get("DUR_BUTTON_HOVER")), 0.12), "Motion button hover timing 0.12s")
-		_assert(is_equal_approx(float(motion.get("DUR_CARD_SELECT")), 0.18), "Motion card select timing 0.18s")
-		_assert(is_equal_approx(float(motion.get("DUR_MODAL_ENTER")), 0.25), "Motion modal enter timing 0.25s")
-		_assert(is_equal_approx(float(motion.get("DUR_CUSTOM_EXPAND")), 0.22), "Motion custom expand timing 0.22s")
+		_assert(is_equal_approx(float(motion.get("DUR_BUTTON_PRESS")), 0.07), "Motion button press timing 0.07s")
+		_assert(is_equal_approx(float(motion.get("DUR_BUTTON_HOVER")), 0.14), "Motion button release/hover timing 0.14s")
+		_assert(is_equal_approx(float(motion.get("DUR_CARD_SELECT")), 0.13), "Motion card select timing 0.13s")
+		_assert(is_equal_approx(float(motion.get("DUR_HAND_REFLOW")), 0.18), "Motion hand reflow timing 0.18s")
+		_assert(is_equal_approx(float(motion.get("DUR_MODAL_ENTER")), 0.20), "Motion modal enter timing 0.20s")
+		_assert(is_equal_approx(float(motion.get("DUR_MODAL_EXIT")), 0.15), "Motion modal exit timing 0.15s")
+		_assert(is_equal_approx(float(motion.get("DUR_CUSTOM_EXPAND")), 0.18), "Motion custom expand timing 0.18s")
+		_assert(motion.has_method("animate_orientation_reflow"), "Motion exposes FLIP animate_orientation_reflow()")
 
 	var themes: Array = tm.call("get_table_themes")
-	_assert(themes.size() == 5, "5 table themes registered")
-	var oled_found := false
+	_assert(themes.size() == 5, "5 curated themes registered (got %d)" % themes.size())
+	var expected_ids := ["midnight_spruce", "bitter_espresso", "coral_mid_navy", "cyprus_sand", "caramel_baby_blue"]
+	var found_ids: Array[String] = []
+	var required_tokens := [
+		"bg_main", "surface_elevated", "surface_secondary", "surface_neutral",
+		"border", "accent", "primary_btn", "primary_btn_text",
+		"text_primary", "text_secondary", "text_muted", "card_back_fill", "card_back_accent"
+	]
 	for tt in themes:
-		var accent: Color = tt["accent"]
-		var on_accent: Color = tt["text_on_accent"]
-		var lum_diff := absf(accent.get_luminance() - on_accent.get_luminance())
-		_assert(lum_diff >= 0.28, "Theme '%s' maintains strong accent/ink contrast (diff=%.2f)" % [tt["name"], lum_diff])
+		var tid := str(tt["id"])
+		found_ids.append(tid)
+		for tok in required_tokens:
+			_assert(tt.has(tok), "Theme '%s' exposes semantic token '%s'" % [tt["name"], tok])
+		var p_btn: Color = tt["primary_btn"]
+		var p_txt: Color = tt["primary_btn_text"]
+		var lum_diff := absf(p_btn.get_luminance() - p_txt.get_luminance())
+		_assert(lum_diff >= 0.25, "Theme '%s' maintains strong primary_btn/ink contrast (diff=%.2f)" % [tt["name"], lum_diff])
+		var acc_lum := absf((tt["accent"] as Color).get_luminance() - (tt["accent_text"] as Color).get_luminance())
+		_assert(acc_lum >= 0.25, "Theme '%s' maintains strong accent/ink contrast (diff=%.2f)" % [tt["name"], acc_lum])
 		_assert(tt.has("rail_color") and tt.has("trim_color"), "Theme '%s' includes rail & trim tabletop colors" % tt["name"])
-		if str(tt["id"]) == "oled_obsidian":
-			oled_found = true
-			_assert(tt["bg_primary"].is_equal_approx(Color("#090B12")), "OLED main background == #090B12")
-			_assert(tt["bg_surface"].is_equal_approx(Color("#141827")), "OLED surface == #141827")
-			_assert(tt["bg_elevated"].is_equal_approx(Color("#1A2031")), "OLED elevated == #1A2031")
-			_assert(tt["bg_hover"].is_equal_approx(Color("#20263A")), "OLED hover == #20263A")
-			_assert(tt["accent"].is_equal_approx(Color("#747BFF")), "OLED violet accent == #747BFF")
-			_assert(tt["cyan"].is_equal_approx(Color("#17C8E8")), "OLED cyan == #17C8E8")
-			_assert(tt["coral"].is_equal_approx(Color("#FF3867")), "OLED crimson == #FF3867")
-			_assert(tt["success"].is_equal_approx(Color("#37D99A")), "OLED success green == #37D99A")
-			_assert(tt["text_primary"].is_equal_approx(Color("#E8ECF5")), "OLED text primary == #E8ECF5")
-	_assert(oled_found, "OLED Obsidian theme present")
+		# Classic card faces MUST remain invariant across all 5 themes
+		_assert((tt["card_bg"] as Color).is_equal_approx(Color("#FFFDF9")), "Theme '%s' keeps classic white/cream card paper #FFFDF9" % tt["name"])
+		_assert((tt["suit_red"] as Color).is_equal_approx(Color("#D92D4B")), "Theme '%s' keeps classic red suit #D92D4B" % tt["name"])
+		_assert((tt["suit_black"] as Color).is_equal_approx(Color("#1A1D24")), "Theme '%s' keeps classic dark suit #1A1D24" % tt["name"])
+		_assert((tt["card_text"] as Color).is_equal_approx(Color("#1A1D24")), "Theme '%s' keeps classic card ink #1A1D24" % tt["name"])
+		# Consistent semantic statuses
+		_assert((tt["success"] as Color).is_equal_approx(Color("#2EC27E")), "Theme '%s' keeps semantic success #2EC27E" % tt["name"])
+		_assert((tt["error"] as Color).is_equal_approx(Color("#E03E52")), "Theme '%s' keeps semantic error #E03E52" % tt["name"])
+		_assert((tt["warning"] as Color).is_equal_approx(Color("#F5A623")), "Theme '%s' keeps semantic warning #F5A623" % tt["name"])
+		# Test get_card_theme() live invariant
+		tm.call("set_table_theme", tid)
+		var ct: Dictionary = tm.call("get_card_theme")
+		_assert((ct["card_bg"] as Color).is_equal_approx(Color("#FFFDF9")), "get_card_theme('%s').card_bg == #FFFDF9" % tid)
+		_assert((ct["suit_red"] as Color).is_equal_approx(Color("#D92D4B")), "get_card_theme('%s').suit_red == #D92D4B" % tid)
+		_assert((ct["suit_black"] as Color).is_equal_approx(Color("#1A1D24")), "get_card_theme('%s').suit_black == #1A1D24" % tid)
+		match tid:
+			"midnight_spruce":
+				_assert(tt["bg_main"].is_equal_approx(Color("#0E2421")), "Midnight Spruce bg_main == #0E2421")
+				_assert(tt["surface_elevated"].is_equal_approx(Color("#18332E")), "Midnight Spruce surface_elevated == #18332E")
+				_assert(tt["surface_secondary"].is_equal_approx(Color("#203D37")), "Midnight Spruce surface_secondary == #203D37")
+				_assert(tt["accent"].is_equal_approx(Color("#FF5A36")), "Midnight Spruce coral accent == #FF5A36")
+				_assert(tt["call_bluff_btn"].is_equal_approx(Color("#C82342")), "Midnight Spruce Call Bluff distinct crimson #C82342")
+				_assert(not tt["call_bluff_btn"].is_equal_approx(tt["primary_btn"]), "Midnight Spruce Call Bluff != Play button color")
+			"bitter_espresso":
+				_assert(tt["bg_main"].is_equal_approx(Color("#231916")), "Bitter Espresso bg_main == #231916")
+				_assert(tt["accent"].is_equal_approx(Color("#8C9EFF")), "Bitter Espresso periwinkle accent == #8C9EFF")
+			"coral_mid_navy":
+				_assert(tt["bg_main"].is_equal_approx(Color("#0A0F29")), "Coral x Mid Navy bg_main == #0A0F29")
+				_assert(tt["accent"].is_equal_approx(Color("#FF6B6B")), "Coral x Mid Navy coral accent == #FF6B6B")
+				_assert(tt["call_bluff_btn"].is_equal_approx(Color("#C82342")), "Coral x Mid Navy Call Bluff distinct crimson #C82342")
+			"cyprus_sand":
+				_assert(tt["bg_main"].is_equal_approx(Color("#004741")), "Cyprus x Sand bg_main == #004741")
+				_assert(tt["accent"].is_equal_approx(Color("#F0EDE6")), "Cyprus x Sand accent == #F0EDE6")
+				_assert(tt["primary_btn_text"].is_equal_approx(Color("#004741")), "Cyprus x Sand primary text == #004741")
+			"caramel_baby_blue":
+				_assert(bool(tt.get("is_light", false)), "Caramel x Baby Blue marked as light mode")
+				_assert(tt["bg_main"].is_equal_approx(Color("#FCEDD6")), "Caramel x Baby Blue canvas == #FCEDD6")
+				_assert(tt["surface_elevated"].is_equal_approx(Color("#FFF7EA")), "Caramel x Baby Blue elevated == #FFF7EA")
+				_assert(tt["surface_secondary"].is_equal_approx(Color("#F5DFC0")), "Caramel x Baby Blue secondary == #F5DFC0")
+				_assert(tt["card_back_fill"].is_equal_approx(Color("#F5DFC0")), "Light Mode card back fill == #F5DFC0 (never black)")
+				_assert(tt["card_back_accent"].is_equal_approx(Color("#C07F45")), "Light Mode card back emblem == #C07F45")
+				_assert(tt["card_back_border"].is_equal_approx(Color("#E2C9A7")), "Light Mode card back border == #E2C9A7")
+				_assert(tt["text_primary"].is_equal_approx(Color("#33251B")), "Light Mode primary ink == #33251B")
+				_assert(tt["primary_btn"].is_equal_approx(Color("#C07F45")), "Light Mode Play CTA == #C07F45")
+				_assert(tt["pass_bg"].is_equal_approx(Color("#97C6E0")), "Light Mode Pass == #97C6E0")
+				_assert(not tt["pass_bg"].is_equal_approx(tt["disabled_bg"]), "Light Mode enabled Pass differs from disabled_bg")
+	tm.call("set_table_theme", "midnight_spruce")
+	for eid in expected_ids:
+		_assert(found_ids.has(eid), "Curated preset '%s' registered" % eid)
+	# Legacy theme migration checks -> always migrate safely to midnight_spruce
+	for old_id in ["espresso", "spruce", "cyprus", "plum", "mid_navy", "papaya", "oled_obsidian", "classic_felt", "velvet_crimson", "midnight_orion", "warm_light", "midnight_slate", "deep_crimson", "warm_walnut", "unknown_xyz"]:
+		_assert(str(tm.call("resolve_theme_id", old_id)) == "midnight_spruce", "Legacy theme '%s' migrates cleanly to midnight_spruce" % old_id)
+	_assert(not tm.has_method("set_card_theme") and not tm.has_method("get_card_themes"), "Separate card style picker API removed from ThemeManager")
+	_assert(ResourceLoader.exists("res://games/bluff/shaders/card_edge_aa.gdshader"), "card_edge_aa.gdshader exists")
 
 	_assert(not is_quit_on_go_back(), "Global Android Back auto-quit disabled (is_quit_on_go_back == false)")
 	_assert(not is_auto_accept_quit(), "Global auto_accept_quit disabled")
-	_assert(int(ProjectSettings.get_setting("display/window/size/viewport_width", 0)) == 412, "Portrait-first viewport_width == 412")
-	_assert(int(ProjectSettings.get_setting("display/window/size/viewport_height", 0)) == 915, "Portrait-first viewport_height == 915")
-	_assert(int(ProjectSettings.get_setting("display/window/handheld/orientation", -1)) == DisplayServer.SCREEN_SENSOR, "Android orientation == SCREEN_SENSOR (%d)" % DisplayServer.SCREEN_SENSOR)
+	_assert(int(ProjectSettings.get_setting("display/window/size/viewport_width", 0)) == 412, "Fixed square base viewport_width == 412")
+	_assert(int(ProjectSettings.get_setting("display/window/size/viewport_height", 0)) == 412, "Fixed square base viewport_height == 412")
+	_assert(int(ProjectSettings.get_setting("display/window/handheld/orientation", -1)) == DisplayServer.SCREEN_SENSOR_PORTRAIT, "Android orientation defaults to SCREEN_SENSOR_PORTRAIT (%d)" % DisplayServer.SCREEN_SENSOR_PORTRAIT)
+	_assert(str(ProjectSettings.get_setting("application/config/icon", "")) == "res://hub/assets/branding/app_icon_512.png", "App icon wired to branding app_icon_512.png")
+	_assert(str(ProjectSettings.get_setting("application/boot_splash/image", "")) == "res://hub/assets/branding/boot_splash_static.png", "Boot splash image wired to boot_splash_static.png")
+	_assert(str(ProjectSettings.get_setting("application/run/main_scene", "")) == "res://hub/scenes/BootSplash.tscn", "Main scene wired to BootSplash.tscn")
+	_assert(bool(ProjectSettings.get_setting("application/boot_splash/show_image", false)), "Boot splash show_image enabled")
+	for brand_path in [
+		"res://hub/assets/branding/app_icon_512.png",
+		"res://hub/assets/branding/adaptive_foreground.png",
+		"res://hub/assets/branding/adaptive_background.png",
+		"res://hub/assets/branding/boot_splash_static.png",
+		"res://hub/assets/branding/logo_mark.svg",
+		"res://hub/assets/branding/logo_p_left.svg",
+		"res://hub/assets/branding/logo_bridge.svg",
+		"res://hub/assets/branding/logo_dpad.svg",
+		"res://hub/assets/branding/logo_buttons.svg",
+	]:
+		_assert(ResourceLoader.exists(brand_path), "Branding asset exists: %s" % brand_path)
+	var splash_packed := load("res://hub/scenes/BootSplash.tscn") as PackedScene
+	_assert(splash_packed != null, "BootSplash.tscn loads cleanly")
+	if splash_packed != null:
+		var splash_inst := splash_packed.instantiate() as Control
+		_assert(splash_inst != null, "BootSplash instantiates cleanly")
+		if splash_inst != null:
+			root.add_child(splash_inst)
+			var sm: Dictionary = splash_inst.call("get_layout_metrics")
+			_assert(sm.has("fused_w") and float(sm["fused_w"]) > 100.0, "BootSplash computes valid fused pq width (%.1f)" % float(sm.get("fused_w", 0.0)))
+			_assert(sm.has("total_wordmark_w") and float(sm["total_wordmark_w"]) <= 412.0, "BootSplash wordmark fits cleanly inside 412px portrait (%.1f)" % float(sm.get("total_wordmark_w", 999.0)))
+			splash_inst.call("request_skip")
+			_assert(bool(splash_inst.get("_skip_requested")) and bool(splash_inst.get("_sequence_done")), "BootSplash skip path sets sequence done cleanly")
+			root.remove_child(splash_inst)
+			splash_inst.free()
 	_assert(ResourceLoader.exists("res://games/bluff/shaders/card_flip.gdshader"), "card_flip.gdshader exists")
+	_assert(ResourceLoader.exists("res://games/bluff/shaders/card_surface.gdshader"), "card_surface.gdshader exists")
+	_assert(ResourceLoader.exists("res://hub/shaders/backdrop_blur.gdshader"), "backdrop_blur.gdshader exists")
+	_assert(ResourceLoader.exists("res://hub/shaders/specular_rim.gdshader"), "specular_rim.gdshader exists")
+	_assert(ResourceLoader.exists("res://hub/assets/fonts/PlusJakartaSans-Medium.ttf"), "Bundled PlusJakartaSans-Medium.ttf exists")
+	_assert(ResourceLoader.exists("res://hub/assets/icons/refresh.svg"), "Rounded SVG refresh.svg exists")
+	_assert(ResourceLoader.exists("res://hub/assets/icons/card_crest.svg"), "Geometric card_crest.svg exists")
+	_assert(FileAccess.file_exists("res://docs/DESIGN_BIBLE.md"), "DESIGN_BIBLE.md exists")
 	_assert(ResourceLoader.exists("res://hub/ui/ToastBanner.gd"), "ToastBanner.gd exists")
+	_assert(ResourceLoader.exists("res://hub/ui/ToggleSwitch.gd"), "ToggleSwitch.gd exists")
 
 	var vm := root.get_node_or_null("ViewportManager")
 	_assert(vm != null, "ViewportManager autoload present")
 	if vm != null:
+		root.size = Vector2i(412, 915)
+		vm.call("set_test_viewport_override", Vector2(412, 915))
 		var insets: Dictionary = vm.call("get_logical_safe_insets", root)
 		_assert(int(insets["top"]) >= 12 and int(insets["bottom"]) >= 16 and int(insets["left"]) >= 10 and int(insets["right"]) >= 10, "Safe insets satisfy mobile minimums (%s)" % str(insets))
-	_assert(int(reg.call("get_preferred_orientation", "bluff")) == DisplayServer.SCREEN_SENSOR, "Bluff prefers SCREEN_SENSOR")
+		var curtain_layer := vm.get_node_or_null("OrientationCurtainLayer") as CanvasLayer
+		_assert(curtain_layer != null and curtain_layer.layer == 100, "ViewportManager hosts OrientationCurtainLayer at layer 100")
+		_assert(root.content_scale_size == Vector2i(412, 412), "Root content_scale_size locked to Vector2i(412, 412) in Portrait")
+		vm.call("set_test_viewport_override", Vector2(916, 412))
+		_assert(root.content_scale_size == Vector2i(412, 412), "Root content_scale_size stays Vector2i(412, 412) in Landscape")
+		vm.call("set_test_viewport_override", Vector2(412, 915))
+		var prev_ar := bool(vm.get("auto_rotate_enabled"))
+		_assert(not prev_ar, "Auto-rotate stays false (Portrait lock)")
+		_assert(int(vm.call("get_resolved_orientation_for_game", "bluff")) == DisplayServer.SCREEN_SENSOR_PORTRAIT, "Resolved bluff orientation locked to SCREEN_SENSOR_PORTRAIT")
+		vm.call("set_auto_rotate_enabled", true)
+		_assert(int(vm.call("get_resolved_orientation_for_game", "bluff")) == DisplayServer.SCREEN_SENSOR_PORTRAIT, "Bluff/Hub/LAN remain locked to SCREEN_SENSOR_PORTRAIT")
+	_assert(int(reg.call("get_preferred_orientation", "bluff")) == DisplayServer.SCREEN_SENSOR_PORTRAIT, "Bluff prefers SCREEN_SENSOR_PORTRAIT")
 	_assert(int(reg.call("get_preferred_orientation", "drift_rush")) == DisplayServer.SCREEN_SENSOR_LANDSCAPE, "Future Drift Rush prefers SCREEN_SENSOR_LANDSCAPE")
 	_assert(int(reg.call("get_preferred_orientation", "arena_fps")) == DisplayServer.SCREEN_SENSOR_LANDSCAPE, "Future Arena FPS prefers SCREEN_SENSOR_LANDSCAPE")
 
-	# Phase M1: Classic Felt & Warm Light contrast token audit
+	# All 6 unified presets define disabled_bg & disabled_border
 	for tt_var in themes:
 		var td: Dictionary = tt_var
-		var tid := str(td["id"])
-		if tid == "classic_felt":
-			_assert((td["text_secondary"] as Color).is_equal_approx(Color("#BDD9CC")), "Classic Felt text_secondary == #BDD9CC")
-			_assert((td["disabled_bg"] as Color).is_equal_approx(Color("#132B21")), "Classic Felt disabled_bg == #132B21")
-			_assert((td["text_disabled"] as Color).is_equal_approx(Color("#82A896")), "Classic Felt text_disabled == #82A896")
-			_assert((td["disabled_border"] as Color).a >= 0.25, "Classic Felt disabled_border alpha >= 0.25")
-		elif tid == "warm_light":
-			_assert((td["pass_bg_light"] as Color).is_equal_approx(Color("#E4E7F2")), "Warm Light pass_bg_light == #E4E7F2")
-			_assert((td["pass_border_light"] as Color).is_equal_approx(Color("#B4BCD4")), "Warm Light pass_border_light == #B4BCD4")
-			_assert((td["text_primary"] as Color).is_equal_approx(Color("#15182E")), "Warm Light text_primary == #15182E")
-			_assert(not (td["pass_bg_light"] as Color).is_equal_approx(td["disabled_bg"]), "Warm Light enabled PASS differs from disabled_bg")
 		_assert(td.has("disabled_bg") and td.has("disabled_border"), "Theme '%s' defines disabled_bg & disabled_border" % str(td["name"]))
 
 	var bluff_meta: Dictionary = reg.call("get_game", "bluff")
 	_assert(str(bluff_meta.get("entry_scene", "")) == "res://games/bluff/scenes/BluffTable.tscn", "Bluff entry_scene valid")
 	_assert(not bool(tm.get("fps_overlay_enabled")), "FPS overlay defaults to false")
 
-	var card_themes: Array = tm.call("get_card_themes")
-	for ct in card_themes:
-		if str(ct["id"]) == "obsidian_matte":
-			var face: Color = ct["card_bg"]
-			var blk: Color = ct["suit_black"]
-			var red: Color = ct["suit_red"]
-			_assert(absf(blk.get_luminance() - face.get_luminance()) >= 0.55, "Obsidian card Spades/Clubs bright on dark face")
-			_assert(absf(red.get_luminance() - face.get_luminance()) >= 0.18, "Obsidian card Hearts/Diamonds vivid on dark face")
 	_assert(CardView.DEFAULT_CARD_SIZE == Vector2(68.0, 96.0), "Hand CardView sized 68x96 unclipped")
 	_assert(CardView.COMPACT_CARD_SIZE == Vector2(66.0, 92.0), "Reveal CardView sized 66x92 unclipped")
 
@@ -175,14 +265,27 @@ func _trigger_play_solo() -> void:
 	var online_btn := _hub.get("_online_btn") as Button
 	var bots_btn := _hub.get("_bots_btn") as Button
 	_assert(hero_card != null and setup_card != null, "2-panel HeroCard & SetupCard exist")
+	var brand_logo := _hub.get("_brand_logo_rect") as TextureRect
+	_assert(brand_logo != null and brand_logo.texture != null and brand_logo.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "HubMain top bar uses crisp pq logo_mark.svg with mipmaps")
 	var vm_hub := root.get_node_or_null("ViewportManager")
 	var is_port_hub := bool(vm_hub.get("is_portrait")) if vm_hub != null else false
 	if hero_card != null and setup_card != null and not is_port_hub:
 		_assert(absf(hero_card.size.y - setup_card.size.y) <= 1.0, "Left and right panels share aligned height (%.1f vs %.1f)" % [hero_card.size.y, setup_card.size.y])
 	_assert(hero_cards.size() == 3, "Hero Banner renders 3 procedural fan CardViews")
 	if hero_cards.size() == 3:
-		var exp_fan := Vector2(76.0, 106.0) if is_port_hub else Vector2(84.0, 118.0)
-		_assert((hero_cards[0] as CardView).card_size == exp_fan, "Hero centerpiece fan scaled to %s" % str(exp_fan))
+		var exp_fan := Vector2(88.0, 122.0)
+		var fan_cv := hero_cards[0] as CardView
+		_assert(fan_cv.card_size == exp_fan, "Hero centerpiece fan scaled to %s" % str(exp_fan))
+		_assert(fan_cv.get("_inner_sheen") != null, "CardView includes compatibility _inner_sheen ref")
+		_assert(fan_cv.get("_edge_sdf_rect") != null and (fan_cv.get("_edge_sdf_rect") as ColorRect).material is ShaderMaterial, "CardView renders native-res SDF AA silhouette shader")
+		var fan1_sdf := (hero_cards[0] as CardView).get("_edge_sdf_rect") as ColorRect
+		var fan2_sdf := (hero_cards[1] as CardView).get("_edge_sdf_rect") as ColorRect
+		_assert(fan1_sdf != null and fan2_sdf != null and fan1_sdf.material == fan2_sdf.material, "Hero fan cards share ONE batched SDF ShaderMaterial")
+		var fan_tl_suit := fan_cv.get("_tl_suit") as TextureRect
+		var fan_center_suit := fan_cv.get("_center_suit") as TextureRect
+		var fan_br_suit := fan_cv.get("_br_suit") as TextureRect
+		_assert(fan_tl_suit != null and fan_center_suit != null and fan_br_suit != null, "CardView uses TextureRect suit pips")
+		_assert(fan_center_suit != null and fan_center_suit.texture != null and fan_center_suit.texture.get_width() >= 64, "CardView center suit SVG texture >= 64px backing (got %d)" % (fan_center_suit.texture.get_width() if fan_center_suit != null and fan_center_suit.texture != null else 0))
 	var deck_btns: Dictionary = _hub.get("_deck_buttons")
 	var rule_btns: Dictionary = _hub.get("_rule_buttons")
 	var player_btns: Dictionary = _hub.get("_player_buttons")
@@ -198,45 +301,39 @@ func _trigger_play_solo() -> void:
 	_assert(setup_card != null and setup_card.find_children("*", "ScrollContainer", true, false).is_empty(), "SetupCard contains zero ScrollContainers")
 	_assert(lan_btn != null and online_btn != null and bots_btn != null, "All 3 game mode action buttons exist")
 	if lan_btn != null and online_btn != null and bots_btn != null:
-		var exp_bots_h := 50 if is_port_hub else 46
-		_assert(int(lan_btn.custom_minimum_size.y) == 46 and int(online_btn.custom_minimum_size.y) == 46 and int(bots_btn.custom_minimum_size.y) == exp_bots_h, "Mode action button heights match M3 spec (LAN=46, Online=46, Solo=%d)" % exp_bots_h)
+		var exp_bots_h := 50 if is_port_hub else 44
+		_assert(int(lan_btn.custom_minimum_size.y) == (46 if is_port_hub else 44) and int(online_btn.custom_minimum_size.y) == (46 if is_port_hub else 44) and int(bots_btn.custom_minimum_size.y) == exp_bots_h, "Mode action button heights match orientation spec (Solo=%d)" % exp_bots_h)
 
-	# Phase M3: HubMain dual-orientation bounds & game switcher visibility checks (412x915 and 960x440)
+	# Phase M3 + Stabilization: Dual-orientation bounds & rapid double flip (P -> L -> P) at 916x412
 	if vm_hub != null:
 		var saved_hub_sz := root.size
 		var switcher := _hub.get("_game_switcher_hbox") as Control
-		for vp_var_h in [Vector2(412, 915), Vector2(960, 440)]:
+		for vp_var_h in [Vector2(412, 915), Vector2(916, 412), Vector2(412, 915), Vector2(960, 440)]:
 			var vp_h: Vector2 = vp_var_h
 			root.size = Vector2i(int(vp_h.x), int(vp_h.y))
 			vm_hub.call("set_test_viewport_override", vp_h)
 			_hub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			_hub.size = vp_h
+			_assert(root.content_scale_size == Vector2i(412, 412), "Hub %dx%d: content_scale_size stays 412x412" % [int(vp_h.x), int(vp_h.y)])
 			_assert(switcher != null and switcher.is_visible_in_tree(), "Hub %dx%d: game switcher strip visible" % [int(vp_h.x), int(vp_h.y)])
 			var main_v := _hub.get_node_or_null("SafeMargin/MainVBox") as Control
 			if main_v != null:
 				_assert(main_v.get_combined_minimum_size().x <= vp_h.x + 1.0, "Hub %dx%d: min width %.1f <= %.1f (zero clip)" % [int(vp_h.x), int(vp_h.y), main_v.get_combined_minimum_size().x, vp_h.x])
 			if lan_btn != null and online_btn != null and bots_btn != null:
 				_assert(lan_btn.is_visible_in_tree() and online_btn.is_visible_in_tree() and bots_btn.is_visible_in_tree(), "Hub %dx%d: all 3 mode buttons visible" % [int(vp_h.x), int(vp_h.y)])
-		root.size = saved_hub_sz
-		vm_hub.call("clear_test_viewport_override")
+		# Rapid double orientation flip sanity check
+		vm_hub.call("set_test_viewport_override", Vector2(916, 412))
+		vm_hub.call("set_test_viewport_override", Vector2(412, 915))
+		_assert(bots_btn != null and bots_btn.is_visible_in_tree() and lan_btn != null and lan_btn.is_visible_in_tree(), "Hub rapid double flip preserves critical buttons")
+		root.size = Vector2i(412, 915)
+		vm_hub.call("set_test_viewport_override", Vector2(412, 915))
 
-	# Phase M3: Appearance Card Style rows have STRICT identical height before and after selection
+	# 2x2 dark themes grid + 1 full-width Light Theme tile (zero orphan grid holes)
 	var tm_hub := root.get_node_or_null("ThemeManager")
-	var card_prev_btns: Dictionary = _hub.get("_card_preview_buttons")
-	_assert(card_prev_btns.size() == 3, "Appearance sheet builds 3 Card Style rows")
-	if tm_hub != null and card_prev_btns.size() == 3:
-		var saved_cid := str(tm_hub.get("current_card_theme_id"))
-		var heights_before: Dictionary = {}
-		for cid_k in card_prev_btns.keys():
-			heights_before[cid_k] = (card_prev_btns[cid_k]["button"] as Button).custom_minimum_size.y
-		for target_cid in ["classic_ivory", "obsidian_matte", "high_contrast_neo"]:
-			tm_hub.call("set_card_theme", target_cid)
-			_hub.call("_refresh_customize_highlights")
-			for cid_k in card_prev_btns.keys():
-				var cur_h := (card_prev_btns[cid_k]["button"] as Button).custom_minimum_size.y
-				_assert(is_equal_approx(cur_h, float(heights_before[cid_k])), "Card Style '%s' height unchanged when '%s' selected (%.1f vs %.1f)" % [str(cid_k), target_cid, cur_h, float(heights_before[cid_k])])
-		tm_hub.call("set_card_theme", saved_cid)
-		_hub.call("_refresh_customize_highlights")
+	_assert(not (_hub.get("_card_section_label") as Control).visible, "Legacy Card styles label hidden")
+	_assert(not (_hub.get("_card_previews_hbox") as Control).visible, "Legacy Card styles list hidden")
+	var theme_grid := _hub.get("_theme_grid") as GridContainer
+	_assert(theme_grid != null and theme_grid.columns == 2 and theme_grid.get_child_count() == 4, "Appearance uses 2x2 dark grid with 4 children (got %d)" % (theme_grid.get_child_count() if theme_grid != null else -1))
 
 	# Phase M3: HubMain single Back shows exit toast without quitting
 	_hub.call("_handle_back_action")
@@ -246,12 +343,35 @@ func _trigger_play_solo() -> void:
 		hub_toast_back.call("hide_immediate")
 	_hub.set("_back_exit_deadline_ms", 0)
 
-	# Pass 4: Appearance modal 5 miniature theme previews + checkmark badges + reduced_motion toggle
 	var swatches: Dictionary = _hub.get("_swatch_buttons")
-	_assert(swatches.size() == 5, "Appearance modal builds 5 miniature theme previews (got %d)" % swatches.size())
+	_assert(swatches.size() == 5, "Appearance sheet builds all 5 theme tiles (got %d)" % swatches.size())
+	var tile_heights: Dictionary = {}
 	for sw_id in swatches.keys():
 		var sw_item: Dictionary = swatches[sw_id]
-		_assert(sw_item.has("check_badge") and sw_item["check_badge"] != null, "Theme preview '%s' has checkmark badge" % str(sw_id))
+		var sw_btn: Button = sw_item["button"]
+		var sw_lbl: Label = sw_item["label"]
+		var is_full := bool(sw_item.get("full_width", false))
+		tile_heights[sw_id] = sw_btn.custom_minimum_size.y
+		_assert(sw_item.has("check_badge") and sw_item["check_badge"] != null, "Theme tile '%s' has checkmark badge" % str(sw_id))
+		var exp_h := 76.0 if is_full else 102.0
+		_assert(is_equal_approx(sw_btn.custom_minimum_size.y, exp_h) and sw_lbl.clip_text == false, "Theme tile '%s' height=%.0f without text truncation" % [str(sw_id), exp_h])
+		if is_full:
+			_assert(sw_btn.get_parent() != theme_grid, "Light Theme tile spans full width outside 2x2 dark grid")
+	if tm_hub != null and swatches.size() == 5:
+		var saved_tid_h := str(tm_hub.get("current_table_theme_id"))
+		for target_tid in ["midnight_spruce", "bitter_espresso", "coral_mid_navy", "cyprus_sand", "caramel_baby_blue"]:
+			tm_hub.call("set_table_theme", target_tid)
+			_hub.call("_refresh_customize_highlights")
+			for sw_id in swatches.keys():
+				var cur_th := (swatches[sw_id]["button"] as Button).custom_minimum_size.y
+				_assert(is_equal_approx(cur_th, float(tile_heights[sw_id])), "Theme tile '%s' height unchanged when '%s' active" % [str(sw_id), target_tid])
+		tm_hub.call("set_table_theme", saved_tid_h)
+		_hub.call("_refresh_customize_highlights")
+	var switches: Dictionary = _hub.get("_sheet_switches")
+	_assert(switches.size() == 4, "Appearance builds 4 PillToggleSwitch rows without Auto-rotate (got %d)" % switches.size())
+	for sk in ["sound", "haptics", "motion", "fps"]:
+		_assert(switches.has(sk) and switches[sk] is PillToggleSwitch, "Appearance switch '%s' is PillToggleSwitch" % sk)
+	_assert(not switches.has("auto_rotate"), "Auto-rotate toggle removed from Appearance")
 	var motion_ref := root.get_node_or_null("Motion")
 	if motion_ref != null:
 		var rm_before := bool(motion_ref.get("reduced_motion"))
@@ -309,7 +429,7 @@ func _verify_bluff_table_active() -> bool:
 	_assert(pile_nodes.is_empty(), "Discard pile has 0 card backs on Free Lead start")
 	var ev_lbl := table.get_node_or_null("SafeMargin/StageRoot/CenterFocalVBox/EventLabel") as Label
 	_assert(ev_lbl != null and ev_lbl.text.begins_with("Your turn"), "Phase status shows crisp 'Your turn' line (got: %s)" % (ev_lbl.text if ev_lbl != null else ""))
-	_assert(pb != null and pb.text == "PLAY", "Initial Free Lead PlayButton text is plain 'PLAY' (got: %s)" % (pb.text if pb != null else ""))
+	_assert(pb != null and pb.text == "Play", "Initial Free Lead PlayButton text is sentence-case 'Play' (got: %s)" % (pb.text if pb != null else ""))
 	if cb != null:
 		_assert(cb.disabled, "CallBluffButton disabled at Free Lead start")
 		var cb_dis_sb := cb.get_theme_stylebox("disabled") as StyleBoxFlat
@@ -411,7 +531,7 @@ func _verify_bluff_table_active() -> bool:
 		eng.set("current_declared_rank", 3)
 		var follow_pub: Dictionary = ctrl.call("get_public_state")
 		table.call("_refresh_action_buttons", follow_pub)
-		_assert(pb != null and pb.text == "PLAY", "Follow 0-selected PlayButton stays plain 'PLAY' (got: %s)" % (pb.text if pb != null else ""))
+		_assert(pb != null and pb.text == "Play", "Follow 0-selected PlayButton stays sentence-case 'Play' (got: %s)" % (pb.text if pb != null else ""))
 		_assert(str(table.get("_guidance_last_text")).contains("Rank 3"), "Follow guidance names Rank 3 (got: %s)" % str(table.get("_guidance_last_text")))
 		eng.set("current_declared_rank", saved_decl)
 		table.call("_refresh_action_buttons", pub)
@@ -490,10 +610,15 @@ func _verify_bluff_table_active() -> bool:
 	table.call("_close_history_drawer")
 	hist_ov.visible = false
 
-	# Phase M2: Portrait Declare Rank bottom sheet >= 48px buttons & zero clipping at 360x800 and 412x915
+	# Phase M2 + M5: Balanced 5/5/3 Portrait Declare Rank bottom sheet >= 48px buttons & zero clipping at 360x800 and 412x915
 	var p_sheet := table.get("_p_rank_sheet") as PanelContainer
 	var p_btns: Array = table.get("_p_rank_buttons")
+	var p_rows: Array = table.get("_p_rank_rows")
 	_assert(p_sheet != null and p_btns.size() == 13, "PortraitRankSheet has all 13 rank buttons")
+	_assert(p_rows.size() == 3, "PortraitRankSheet arranges ranks into 3 symmetric rows (got %d)" % p_rows.size())
+	if p_rows.size() == 3:
+		_assert((p_rows[0] as HBoxContainer).get_child_count() == 5 and (p_rows[1] as HBoxContainer).get_child_count() == 5, "Declare rows 1 & 2 each hold 5 ranks")
+		_assert((p_rows[2] as HBoxContainer).get_child_count() == 5, "Declare row 3 centers J Q K with 2 flanking spacers")
 	if not p_btns.is_empty():
 		var all_48 := true
 		for b_var in p_btns:
@@ -504,6 +629,8 @@ func _verify_bluff_table_active() -> bool:
 	if p_sheet != null:
 		var sheet_min_x := p_sheet.get_combined_minimum_size().x
 		_assert(sheet_min_x <= 360.0, "PortraitRankSheet fits cleanly inside 360px portrait width (min=%.1f)" % sheet_min_x)
+	var p_strack := table.get("_p_scroll_track") as Control
+	_assert(p_strack != null and not p_strack.visible, "Zone 4 scroll indicator hidden when 13-card hand fits")
 
 	# Phase M2: 5-card Custom reveal wraps cleanly into 2 centered rows in Portrait
 	if hand.size() >= 5 and bool(table.get("_is_portrait")):
@@ -522,6 +649,10 @@ func _verify_bluff_table_active() -> bool:
 		var alloc_before_reuse := int(table.get("_reveal_alloc_count"))
 		table.call("_release_active_reveal_slots")
 		_assert((table.get("_reveal_pool") as Array).size() == 6, "Reveal pool retains all 6 SubViewport slots after release")
+		var rv_pool: Array = table.get("_reveal_pool")
+		if not rv_pool.is_empty():
+			var sample_vp := (rv_pool[0] as Dictionary).get("vp", null) as SubViewport
+			_assert(sample_vp != null and sample_vp.size == sample_vp.size_2d_override * 3 and sample_vp.size_2d_override_stretch, "Reveal SubViewport uses 3x Retina override backing (%s vs %s)" % [str(sample_vp.size if sample_vp != null else Vector2i.ZERO), str(sample_vp.size_2d_override if sample_vp != null else Vector2i.ZERO)])
 		var r_ov := table.get("_reveal_backdrop_overlay") as ColorRect
 		r_ov.visible = false
 		r_ov.color = Color(0.0, 0.0, 0.0, 0.56)
@@ -551,7 +682,7 @@ func _verify_bluff_table_active() -> bool:
 	table.call("_submit_human_play", 1)
 	_assert(not bool(table.get("_is_action_pending")), "_is_action_pending clears cleanly after failed/empty play")
 	_assert(pb != null and pb.disabled, "PlayButton stays disabled with 0 cards selected")
-	_assert(pb != null and pb.text == "PLAY", "PlayButton text stays plain 'PLAY' on Free Lead")
+	_assert(pb != null and pb.text == "Play", "PlayButton text stays sentence-case 'Play' on Free Lead")
 	# Pass 4: Selected hand card keeps z_index == 0 and scale == Vector2.ONE
 	if not hand_views.is_empty():
 		var sample_cv: CardView = hand_views[hand_views.keys()[0]]
@@ -583,7 +714,7 @@ func _verify_bluff_table_active() -> bool:
 		var rev_col: Color = rev_banner.get_theme_color("font_color")
 		var tm_ok := root.get_node_or_null("ThemeManager")
 		var ok_green: Color = tm_ok.call("get_table_theme")["success"]
-		_assert(rev_banner.text == "TRUTHFUL PLAY!" and rev_col.is_equal_approx(ok_green), "Truthful play reveal uses green TRUTHFUL PLAY! styling")
+		_assert(rev_banner.text == "Truthful play!" and rev_col.is_equal_approx(ok_green), "Truthful play reveal uses green 'Truthful play!' styling")
 		table.call("_show_reveal_strip", {
 			"was_bluff": true,
 			"caller_id": 2,
@@ -595,7 +726,7 @@ func _verify_bluff_table_active() -> bool:
 		})
 		var rev_col_bad: Color = rev_banner.get_theme_color("font_color")
 		var bad_red: Color = tm_ok.call("get_table_theme")["crimson"]
-		_assert(rev_banner.text == "CAUGHT LYING!" and rev_col_bad.is_equal_approx(bad_red), "Caught lying reveal uses crimson CAUGHT LYING! styling")
+		_assert(rev_banner.text == "Caught lying!" and rev_col_bad.is_equal_approx(bad_red), "Caught lying reveal uses crimson 'Caught lying!' styling")
 		table.call("_release_active_reveal_slots")
 		rev_bg.visible = false
 		(table.get("_center_focal_vbox") as CanvasItem).visible = true
@@ -695,18 +826,25 @@ func _verify_bluff_table_active() -> bool:
 	_assert(not table.is_processing(), "BluffTable disables _process() when FPS overlay is off")
 
 	# Phase M4: Verify all 9 target viewports in dedicated suite; quick portrait check here
-	# Pass 5: Live switch to Warm Light updates Declared/Free Lead label contrast & strong PASS button contrast
+	# Live switching across ALL 5 curated themes + Light Theme contrast + Call Bluff vs Play distinction
 	var tm_wl := root.get_node_or_null("ThemeManager")
 	var orig_t := str(tm_wl.get("current_table_theme_id"))
-	tm_wl.call("set_table_theme", "warm_light")
+	tm_wl.call("set_table_theme", "caramel_baby_blue")
 	table.call("_apply_theme", false)
 	var decl_lbl := table.get_node_or_null("SafeMargin/StageRoot/CenterFocalVBox/ClaimBannerPill/ClaimMargin/ClaimHBox/DeclaredGroupHBox/DeclaredRankLabel") as Label
 	var wl_tt: Dictionary = tm_wl.call("get_table_theme")
-	_assert(decl_lbl != null and absf(decl_lbl.get_theme_color("font_color").get_luminance() - (wl_tt["bg_surface"] as Color).get_luminance()) >= 0.50, "Warm Light Free Lead text maintains high contrast on white pill")
+	_assert(decl_lbl != null and absf(decl_lbl.get_theme_color("font_color").get_luminance() - (wl_tt["surface_secondary"] as Color).get_luminance()) >= 0.35, "Caramel x Baby Blue declared label readable on warm secondary pill")
 	if psb != null:
 		var pass_norm := psb.get_theme_stylebox("normal") as StyleBoxFlat
 		var pass_dis := psb.get_theme_stylebox("disabled") as StyleBoxFlat
-		_assert(pass_norm != null and pass_dis != null and not pass_norm.bg_color.is_equal_approx(pass_dis.bg_color) and pass_norm.border_color.a >= 0.30, "Warm Light enabled PASS stands apart from disabled state")
+		_assert(pass_norm != null and pass_dis != null and not pass_norm.bg_color.is_equal_approx(pass_dis.bg_color) and pass_norm.bg_color.is_equal_approx(Color("#97C6E0")), "Caramel x Baby Blue enabled PASS uses #97C6E0 and differs from disabled")
+	# Check Call Bluff vs Play color distinction on coral themes
+	for coral_tid in ["midnight_spruce", "coral_mid_navy"]:
+		tm_wl.call("set_table_theme", coral_tid)
+		table.call("_apply_theme", false)
+		var c_play := (table.get("_play_btn") as Button).get_theme_stylebox("normal") as StyleBoxFlat
+		var c_bluff := (table.get("_call_bluff_btn") as Button).get_theme_stylebox("normal") as StyleBoxFlat
+		_assert(c_play != null and c_bluff != null and not c_play.bg_color.is_equal_approx(c_bluff.bg_color), "%s: Call Bluff (%s) stands cleanly apart from Play (%s)" % [coral_tid, str(c_bluff.bg_color), str(c_play.bg_color)])
 	tm_wl.call("set_table_theme", orig_t)
 	table.call("_apply_theme", false)
 
@@ -722,7 +860,7 @@ func _verify_bluff_table_active() -> bool:
 	var vm_mv := root.get_node_or_null("ViewportManager")
 	if vm_mv != null:
 		var saved_size := root.size
-		for vp_var2 in [Vector2(360, 800), Vector2(390, 844), Vector2(412, 915), Vector2(430, 932), Vector2(960, 440)]:
+		for vp_var2 in [Vector2(360, 800), Vector2(390, 844), Vector2(412, 915), Vector2(430, 932), Vector2(916, 412), Vector2(960, 440)]:
 			var vp_sz: Vector2 = vp_var2
 			var is_p: bool = (vp_sz.y >= vp_sz.x)
 			root.size = Vector2i(int(vp_sz.x), int(vp_sz.y))
@@ -814,7 +952,10 @@ func _verify_lan_browser_loads() -> void:
 			_assert(bool(v_ok_no_port["ok"]) and int(v_ok_no_port["port"]) == 7777, "LanBrowser accepts bare IPv4 with default :7777")
 			_assert(not bool(v_bad1["ok"]) and not bool(v_bad2["ok"]) and not bool(v_bad3["ok"]) and not bool(v_bad4["ok"]), "LanBrowser rejects malformed IPs cleanly")
 			_assert(not is_quit_on_go_back(), "LanBrowser keeps quit_on_go_back disabled")
-		for tid in ["oled_obsidian", "warm_light"]:
+		if scene_path.ends_with("RoomLobby.tscn"):
+			var fill_sw: Variant = inst.get("_fill_bots_switch")
+			_assert(fill_sw != null and fill_sw is PillToggleSwitch, "RoomLobby uses PillToggleSwitch for Fill empty slots with bots")
+		for tid in ["midnight_spruce", "caramel_baby_blue"]:
 			tm.call("set_table_theme", tid)
 			inst.call("_apply_theme", false)
 			var tt: Dictionary = tm.call("get_table_theme")

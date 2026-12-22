@@ -8,14 +8,9 @@ const LanDiscoveryScript := preload("res://hub/network/LanDiscovery.gd")
 const UiIconScene := preload("res://hub/ui/UiIcon.gd")
 const ToastBannerScene := preload("res://hub/ui/ToastBanner.gd")
 const QrCodeGeneratorScript := preload("res://hub/ui/QrCodeGenerator.gd")
+const ToggleSwitchScene := preload("res://hub/ui/ToggleSwitch.gd")
 
 const BOT_SLOT_NAMES := ["Nova", "Raze", "Koi"]
-const SEAT_COLORS := [
-	Color(0.455, 0.482, 1.0, 1.0),
-	Color(0.090, 0.784, 0.910, 1.0),
-	Color(0.950, 0.620, 0.240, 1.0),
-	Color(0.216, 0.851, 0.604, 1.0),
-]
 
 @onready var _bg_rect: ColorRect = $Background
 @onready var _safe_margin: MarginContainer = $SafeMargin
@@ -55,7 +50,8 @@ var _deck_value_label: Label = null
 var _deck_plus_btn: Button = null
 var _target_label: Label = null
 var _target_buttons: Dictionary = {}
-var _fill_bots_toggle: CheckButton = null
+var _fill_bots_label: Label = null
+var _fill_bots_switch: PillToggleSwitch = null
 var _settings_hint: Label = null
 
 var _bottom_vbox: VBoxContainer = null
@@ -74,10 +70,14 @@ var _qr_close_btn: Button = null
 
 var _syncing_ui: bool = false
 var _is_portrait: bool = false
+var _layout_initialized: bool = false
+var _last_layout_vp: Vector2 = Vector2(412.0, 915.0)
+var _flip_seq: int = 0
 var _share_addr: String = "127.0.0.1:7777"
 
 
 func _ready() -> void:
+	ViewportManager.apply_orientation_for_game("bluff")
 	_build_ui()
 	_build_qr_modal()
 	_populate_options()
@@ -150,6 +150,7 @@ func _build_ui() -> void:
 	_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_body_scroll.follow_focus = true
 	_root_vbox.add_child(_body_scroll)
 
@@ -280,12 +281,17 @@ func _build_ui() -> void:
 		target_row.add_child(btn)
 		_target_buttons[cnt] = btn
 
-	_fill_bots_toggle = CheckButton.new()
-	_fill_bots_toggle.text = "Fill empty slots with bots"
-	_fill_bots_toggle.button_pressed = true
-	_fill_bots_toggle.custom_minimum_size = Vector2(0, 42)
-	_fill_bots_toggle.add_theme_font_size_override("font_size", 14)
-	s_vb.add_child(_fill_bots_toggle)
+	var fill_row := HBoxContainer.new()
+	fill_row.custom_minimum_size = Vector2(0, 44)
+	fill_row.add_theme_constant_override("separation", 10)
+	s_vb.add_child(fill_row)
+	_fill_bots_label = _make_label("Fill empty slots with bots", 14, semi)
+	_fill_bots_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fill_bots_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	fill_row.add_child(_fill_bots_label)
+	_fill_bots_switch = ToggleSwitchScene.new()
+	_fill_bots_switch.set_checked_immediate(true)
+	fill_row.add_child(_fill_bots_switch)
 
 	_settings_hint = _make_label("Host edits settings live for everyone.", 12, null)
 	_settings_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -312,7 +318,7 @@ func _build_ui() -> void:
 	_bottom_vbox.add_child(_ready_btn)
 
 	_start_btn = Button.new()
-	_start_btn.text = "Start Match"
+	_start_btn.text = "Start match"
 	_start_btn.custom_minimum_size = Vector2(0, 50)
 	_start_btn.add_theme_font_size_override("font_size", 16)
 	if bold != null:
@@ -334,7 +340,7 @@ func _build_qr_modal() -> void:
 	_qr_overlay = ColorRect.new()
 	_qr_overlay.visible = false
 	_qr_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_qr_overlay.color = Color(0.0, 0.0, 0.0, 0.68)
+	_qr_overlay.color = Motion.get_scrim_color(0.68)
 	_qr_overlay.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if not _qr_panel.get_global_rect().has_point(ev.global_position):
@@ -466,7 +472,16 @@ func _make_chip_btn(icon_kind: String, label_txt: String, min_w: int, min_h: int
 
 
 func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
+	var flip_nodes: Array = [_addr_card, _players_panel, _settings_panel, _bottom_vbox]
+	var should_flip := _layout_initialized and (is_port != _is_portrait)
+	var old_rects: Dictionary = {}
+	var old_vp := _last_layout_vp
+	if should_flip:
+		Motion.cancel_orientation_reflow(flip_nodes)
+		old_rects = Motion.capture_rects(flip_nodes)
 	_is_portrait = is_port
+	_last_layout_vp = vp_sz
+	_layout_initialized = true
 	_columns_box.vertical = is_port
 	_refresh_safe_area()
 	if _toast != null:
@@ -478,13 +493,25 @@ func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
 		_toast.anchor_bottom = 0.0
 		_toast.offset_left = -tw * 0.5
 		_toast.offset_right = tw * 0.5
-		_toast.offset_top = float(int(insets["top"])) + 56.0
-		_toast.offset_bottom = float(int(insets["top"])) + 88.0
+		_toast.set_top_position(float(int(insets["top"])) + 58.0)
+	if should_flip:
+		_flip_seq += 1
+		call_deferred("_run_orientation_flip", _flip_seq, old_rects, old_vp, vp_sz)
+
+
+func _run_orientation_flip(seq_id: int, old_rects: Dictionary, old_vp: Vector2, new_vp: Vector2) -> void:
+	if seq_id != _flip_seq or not is_inside_tree():
+		return
+	var flip_nodes: Array = [_addr_card, _players_panel, _settings_panel, _bottom_vbox]
+	Motion.animate_orientation_reflow(flip_nodes, old_rects, Motion.DUR_ORIENTATION_REFLOW, old_vp, new_vp)
 
 
 func _refresh_safe_area() -> void:
 	var side := 12 if _is_portrait else 16
-	ThemeManager.apply_safe_margins(_safe_margin, side, 8, side, 14)
+	ViewportManager.apply_safe_margins(_safe_margin, side, 8, side, 14)
+	if _toast != null:
+		var insets := ViewportManager.get_logical_safe_insets(get_viewport())
+		_toast.set_top_position(float(int(insets["top"])) + 58.0)
 
 
 func _populate_options() -> void:
@@ -541,7 +568,7 @@ func _connect_signals() -> void:
 		var d := mini(4, int(NetworkManager.room_config.get("deck_count", 1)) + 1)
 		NetworkManager.update_room_config({"deck_count": d})
 	)
-	_fill_bots_toggle.toggled.connect(func(pressed: bool) -> void:
+	_fill_bots_switch.toggled.connect(func(pressed: bool) -> void:
 		if _syncing_ui or not NetworkManager.is_host:
 			return
 		NetworkManager.update_room_config({"fill_with_bots": pressed})
@@ -604,14 +631,14 @@ func _refresh_lobby() -> void:
 
 	var decks := clampi(int(rc.get("deck_count", 1)), 1, 4)
 	_deck_value_label.text = "%d %s" % [decks, "Deck" if decks == 1 else "Decks"]
-	_fill_bots_toggle.button_pressed = bool(rc.get("fill_with_bots", true))
+	_fill_bots_switch.set_checked_immediate(bool(rc.get("fill_with_bots", true)))
 	_syncing_ui = false
 
 	_game_option.disabled = not is_host
 	_preset_option.disabled = not is_host
 	_deck_minus_btn.disabled = (not is_host) or (decks <= 1)
 	_deck_plus_btn.disabled = (not is_host) or (decks >= 4)
-	_fill_bots_toggle.disabled = not is_host
+	_fill_bots_switch.disabled = not is_host
 	for cnt in _target_buttons.keys():
 		(_target_buttons[cnt] as Button).disabled = not is_host
 
@@ -656,8 +683,10 @@ func _rebuild_players_list() -> void:
 		if is_me:
 			name_str += " (You)"
 		var role_tag := "Host" if is_host_p else ("Ready" if is_ready else "Waiting")
-		var role_col: Color = tt["accent"] if is_host_p else (tt.get("success", tt["accent"]) if is_ready else tt.get("text_secondary", tt["text_muted"]))
-		_add_player_row(name_str, role_tag, role_col, SEAT_COLORS[seat_idx % SEAT_COLORS.size()], tt)
+		var role_col: Color = tt["primary_btn"] if is_host_p else (tt["success"] if is_ready else tt["text_secondary"])
+		var av_col: Color = tt["accent"] if (is_host_p or is_me) else tt["surface_secondary"]
+		var av_ink: Color = tt["accent_text"] if (is_host_p or is_me) else tt["text_primary"]
+		_add_player_row(name_str, role_tag, role_col, av_col, av_ink, tt)
 		seat_idx += 1
 
 	var rc := NetworkManager.room_config
@@ -665,17 +694,19 @@ func _rebuild_players_list() -> void:
 		var target := clampi(int(rc.get("target_players", 4)), 2, 4)
 		var bot_slots := maxi(0, target - pids.size())
 		for b in range(bot_slots):
-			_add_player_row(BOT_SLOT_NAMES[b % BOT_SLOT_NAMES.size()], "AI Fill", tt.get("cyan", tt["text_muted"]), SEAT_COLORS[seat_idx % SEAT_COLORS.size()], tt)
+			_add_player_row(BOT_SLOT_NAMES[b % BOT_SLOT_NAMES.size()], "AI Fill", tt["text_secondary"], tt["surface_secondary"], tt["text_primary"], tt)
 			seat_idx += 1
 
 
-func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, avatar_col: Color, tt: Dictionary) -> void:
-	var surface: Color = tt["bg_surface"]
+func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, avatar_col: Color, avatar_ink: Color, tt: Dictionary) -> void:
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
+	var border_col: Color = tt["border"]
 	var semi := ThemeManager.get_semibold_font()
 	var bold := ThemeManager.get_bold_font()
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(0, 48)
-	panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt.get("border", Color(1, 1, 1, 0.07)), 12, 1, 0))
+	panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(elevated, border_col, 14, 1, 0))
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 10)
@@ -691,11 +722,11 @@ func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, avat
 	var av := PanelContainer.new()
 	av.custom_minimum_size = Vector2(28, 28)
 	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	av.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color(avatar_col.r, avatar_col.g, avatar_col.b, 0.22), Color(avatar_col.r, avatar_col.g, avatar_col.b, 0.48), 999, 1, 0))
+	av.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(avatar_col, border_col, 999, 1, 0))
 	var av_lbl := _make_label(name_txt.substr(0, 1).to_upper() if not name_txt.is_empty() else "P", 12, bold)
 	av_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	av_lbl.add_theme_color_override("font_color", avatar_col)
+	av_lbl.add_theme_color_override("font_color", avatar_ink)
 	av.add_child(av_lbl)
 	row.add_child(av)
 
@@ -708,7 +739,7 @@ func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, avat
 
 	var b_pill := PanelContainer.new()
 	b_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surface.lerp(badge_col, 0.16), Color(badge_col.r, badge_col.g, badge_col.b, 0.42), 999, 1, 0))
+	b_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surface.lerp(badge_col, 0.16), Color.TRANSPARENT, 999, 0, 0))
 	var b_pad := MarginContainer.new()
 	b_pad.add_theme_constant_override("margin_left", 10)
 	b_pad.add_theme_constant_override("margin_right", 10)
@@ -724,16 +755,17 @@ func _add_player_row(name_txt: String, badge_txt: String, badge_col: Color, avat
 
 func _apply_theme(animate: bool = false) -> void:
 	var tt := ThemeManager.get_table_theme()
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
-	var cyan: Color = tt.get("cyan", accent)
+	var accent_fg: Color = tt["accent_text"]
+	var primary_btn: Color = tt["primary_btn"]
+	var primary_fg: Color = tt["primary_btn_text"]
+	var is_light := bool(tt.get("is_light", false))
+	var icon_accent: Color = primary_btn if is_light else accent
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_elev: Color = tt.get("border_elevated", Color(1, 1, 1, 0.12))
-	var border_violet: Color = tt.get("border_violet", accent)
-	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
+	var sec_col: Color = tt["text_secondary"]
+	var border_std: Color = tt["border"]
 	var dis_bg: Color = tt.get("disabled_bg", surface)
 	var dis_fg: Color = tt.get("text_disabled", sec_col)
 
@@ -741,7 +773,10 @@ func _apply_theme(animate: bool = false) -> void:
 	ThemeManager.apply_table_backdrop(_bg_rect, animate, false, Vector2(0.5, 0.2), 0.0, 0.16, false)
 
 	for card in [_addr_card, _players_panel, _settings_panel]:
-		ThemeManager.morph_panel_style(card, surface, border_std, 16, 1, 8, Vector2(0, 3), animate, 0.22)
+		ThemeManager.morph_panel_style(card, surface, border_std, 22, 1, 12, Vector2(0, 4), animate, 0.22)
+	ThemeManager.morph_panel_style(_qr_panel, surface, border_std, 26, 1, 24, Vector2(0, 10), animate, 0.22)
+	if _qr_overlay != null:
+		_qr_overlay.color = Motion.get_scrim_color(0.68)
 
 	for lbl in [_room_title_label, _players_title, _settings_title, _deck_value_label, _qr_title, _qr_addr_lbl]:
 		if lbl != null:
@@ -749,31 +784,31 @@ func _apply_theme(animate: bool = false) -> void:
 	for lbl in [_game_label, _preset_label, _deck_label, _target_label, _settings_hint, _status_label, _qr_hint_lbl]:
 		if lbl != null:
 			lbl.add_theme_color_override("font_color", sec_col)
-	_ip_badge_label.add_theme_color_override("font_color", cyan)
+	_ip_badge_label.add_theme_color_override("font_color", icon_accent)
 
-	_fill_bots_toggle.add_theme_color_override("font_color", text_col)
-	_fill_bots_toggle.add_theme_color_override("font_hover_color", text_col)
-	_fill_bots_toggle.add_theme_color_override("font_pressed_color", text_col)
-	_fill_bots_toggle.add_theme_color_override("font_disabled_color", sec_col)
+	_fill_bots_label.add_theme_color_override("font_color", text_col if NetworkManager.is_host else sec_col)
+	var off_track: Color = tt["toggle_off"]
+	_fill_bots_switch.apply_theme_colors(accent, off_track, border_std, Color.WHITE, accent_fg, sec_col, tt["bg_main"])
 
-	ThemeManager.style_button(_back_btn, elevated, border_std, text_col, 999, 1, 2)
-	ThemeManager.style_button(_refresh_btn, elevated, border_std, text_col, 999, 1, 2)
+	ThemeManager.style_button(_back_btn, elevated, border_std, text_col, 999, 1, 4)
+	ThemeManager.style_button(_refresh_btn, elevated, border_std, text_col, 999, 1, 4)
 	_back_icon.icon_color = text_col
 	_refresh_icon.icon_color = sec_col
 
-	ThemeManager.style_button(_copy_ip_btn, elevated, border_elev, text_col, 12, 1, 0)
-	ThemeManager.style_button(_qr_btn, elevated, border_elev, text_col, 12, 1, 0)
-	_copy_icon.icon_color = cyan
-	_qr_icon.icon_color = accent
+	ThemeManager.style_button(_copy_ip_btn, elevated, border_std, text_col, 999, 1, 0)
+	ThemeManager.style_button(_qr_btn, elevated, border_std, text_col, 999, 1, 0)
+	_copy_icon.icon_color = icon_accent
+	_qr_icon.icon_color = icon_accent
 	(_copy_ip_btn.get_meta("_label") as Label).add_theme_color_override("font_color", text_col)
 	(_qr_btn.get_meta("_label") as Label).add_theme_color_override("font_color", text_col)
 
-	ThemeManager.style_button(_game_option, elevated, border_std, text_col, 12, 1, 0)
-	ThemeManager.style_button(_preset_option, elevated, border_std, text_col, 12, 1, 0)
+	ThemeManager.style_button(_game_option, elevated, border_std, text_col, 14, 1, 0)
+	ThemeManager.style_button(_preset_option, elevated, border_std, text_col, 14, 1, 0)
 	ThemeManager.style_button(_deck_minus_btn, elevated, border_std, text_col, 999, 1, 0)
 	ThemeManager.style_button(_deck_plus_btn, elevated, border_std, text_col, 999, 1, 0)
-	ThemeManager.style_button(_start_btn, accent, border_violet, on_accent, 14, 1, 8)
-	var dis_sb := ThemeManager.make_stylebox(dis_bg, border_std, 14, 1, 0)
+	ThemeManager.style_button(_start_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 10)
+	ThemeManager.style_button(_qr_close_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 6)
+	var dis_sb := ThemeManager.make_stylebox(dis_bg, tt.get("disabled_border", border_std), 999, 1, 0)
 	_start_btn.add_theme_stylebox_override("disabled", dis_sb)
 	_start_btn.add_theme_color_override("font_disabled_color", dis_fg)
 
@@ -781,31 +816,32 @@ func _apply_theme(animate: bool = false) -> void:
 	var is_ready := bool(local_info.get("ready", false))
 	ThemeManager.style_button(
 		_ready_btn,
-		surface.lerp(tt.get("success", accent), 0.22) if is_ready else elevated,
-		Color(tt.get("success", accent).r, tt.get("success", accent).g, tt.get("success", accent).b, 0.50) if is_ready else border_elev,
-		text_col,
-		14,
-		2 if is_ready else 1,
-		4 if is_ready else 0
+		tt["success"] if is_ready else tt.get("lan_online_bg", elevated),
+		Color.TRANSPARENT if (is_ready or is_light) else border_std,
+		ThemeManager.contrast_ink(tt["success"]) if is_ready else tt.get("lan_online_text", text_col),
+		999,
+		0 if (is_ready or is_light) else 1,
+		6 if is_ready else 0
 	)
 
 	var target_players := clampi(int(NetworkManager.room_config.get("target_players", 4)), 2, 4)
 	for cnt in _target_buttons.keys():
 		var btn: Button = _target_buttons[cnt]
 		var is_sel: bool = (int(cnt) == target_players)
+		var sel_border: Color = primary_btn if is_light else Color.TRANSPARENT
 		ThemeManager.style_button(
 			btn,
-			surface.lerp(accent, 0.22) if is_sel else elevated,
-			border_violet if is_sel else border_std,
-			text_col if is_sel else sec_col,
+			accent if is_sel else elevated,
+			sel_border if is_sel else border_std,
+			accent_fg if is_sel else sec_col,
 			12,
-			2 if is_sel else 1,
+			2 if (is_sel and is_light) else (0 if is_sel else 1),
 			4 if is_sel else 0
 		)
 
 	if _qr_panel != null:
 		var solid_bg := Color(surface.r, surface.g, surface.b, 1.0)
-		_qr_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(solid_bg, border_elev, 20, 1, 22, Vector2(0, 8)))
-		ThemeManager.style_button(_qr_close_btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 6)
+		_qr_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(solid_bg, border_std, 26, 1, 22, Vector2(0, 8)))
+		ThemeManager.style_button(_qr_close_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 6)
 	if _toast != null:
 		_toast.refresh_theme()

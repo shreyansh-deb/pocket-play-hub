@@ -66,6 +66,9 @@ var _qr_close_btn: Button = null
 
 var _joining: bool = false
 var _is_portrait: bool = false
+var _layout_initialized: bool = false
+var _last_layout_vp: Vector2 = Vector2(412.0, 915.0)
+var _flip_seq: int = 0
 var _scan_pulse_t: float = 0.0
 var _local_addr: String = "127.0.0.1:7777"
 
@@ -100,6 +103,7 @@ static func validate_ip_port(raw: String) -> Dictionary:
 
 
 func _ready() -> void:
+	ViewportManager.apply_orientation_for_game("bluff")
 	_local_addr = "%s:7777" % LanDiscoveryScript.get_primary_local_ipv4()
 	_build_ui()
 	_build_qr_modal()
@@ -174,7 +178,7 @@ func _build_ui() -> void:
 	top_nav.add_child(_back_btn)
 
 	_title_label = Label.new()
-	_title_label.text = "LAN Multiplayer"
+	_title_label.text = "LAN multiplayer"
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -193,6 +197,7 @@ func _build_ui() -> void:
 	_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_body_scroll.follow_focus = true
 	_root_vbox.add_child(_body_scroll)
 
@@ -275,7 +280,7 @@ func _build_ui() -> void:
 	addr_row.add_child(_qr_btn)
 
 	_host_btn = Button.new()
-	_host_btn.text = "Host LAN Room"
+	_host_btn.text = "Host LAN room"
 	_host_btn.custom_minimum_size = Vector2(0, 48)
 	_host_btn.add_theme_font_size_override("font_size", 15)
 	if bold != null:
@@ -301,7 +306,7 @@ func _build_ui() -> void:
 	scan_hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r_hdr.add_child(scan_hb)
 	_scan_dot = UiIconScene.new()
-	_scan_dot.configure("dot", Color(0.09, 0.784, 0.91), Vector2(8, 8))
+	_scan_dot.configure("dot", ThemeManager.get_table_theme()["accent"], Vector2(8, 8))
 	_scan_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	scan_hb.add_child(_scan_dot)
 	_scan_label = _make_label("Searching", 11, semi)
@@ -368,7 +373,7 @@ func _build_qr_modal() -> void:
 	_qr_overlay.name = "QRModalOverlay"
 	_qr_overlay.visible = false
 	_qr_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_qr_overlay.color = Color(0.0, 0.0, 0.0, 0.68)
+	_qr_overlay.color = Motion.get_scrim_color(0.68)
 	_qr_overlay.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if not _qr_panel.get_global_rect().has_point(ev.global_position):
@@ -500,7 +505,16 @@ func _make_chip_btn(icon_kind: String, label_txt: String, min_w: int, min_h: int
 
 
 func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
+	var flip_nodes: Array = [_profile_card, _host_card, _rooms_card, _join_card]
+	var should_flip := _layout_initialized and (is_port != _is_portrait)
+	var old_rects: Dictionary = {}
+	var old_vp := _last_layout_vp
+	if should_flip:
+		Motion.cancel_orientation_reflow(flip_nodes)
+		old_rects = Motion.capture_rects(flip_nodes)
 	_is_portrait = is_port
+	_last_layout_vp = vp_sz
+	_layout_initialized = true
 	_columns_box.vertical = is_port
 	_columns_box.add_theme_constant_override("separation", 12)
 	_refresh_safe_area()
@@ -513,13 +527,25 @@ func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
 		_toast.anchor_bottom = 0.0
 		_toast.offset_left = -tw * 0.5
 		_toast.offset_right = tw * 0.5
-		_toast.offset_top = float(int(insets["top"])) + 56.0
-		_toast.offset_bottom = float(int(insets["top"])) + 88.0
+		_toast.set_top_position(float(int(insets["top"])) + 58.0)
+	if should_flip:
+		_flip_seq += 1
+		call_deferred("_run_orientation_flip", _flip_seq, old_rects, old_vp, vp_sz)
+
+
+func _run_orientation_flip(seq_id: int, old_rects: Dictionary, old_vp: Vector2, new_vp: Vector2) -> void:
+	if seq_id != _flip_seq or not is_inside_tree():
+		return
+	var flip_nodes: Array = [_profile_card, _host_card, _rooms_card, _join_card]
+	Motion.animate_orientation_reflow(flip_nodes, old_rects, Motion.DUR_ORIENTATION_REFLOW, old_vp, new_vp)
 
 
 func _refresh_safe_area() -> void:
 	var side := 12 if _is_portrait else 16
-	ThemeManager.apply_safe_margins(_safe_margin, side, 8, side, 14)
+	ViewportManager.apply_safe_margins(_safe_margin, side, 8, side, 14)
+	if _toast != null:
+		var insets := ViewportManager.get_logical_safe_insets(get_viewport())
+		_toast.set_top_position(float(int(insets["top"])) + 58.0)
 
 
 func _exit_tree() -> void:
@@ -700,7 +726,7 @@ func _rebuild_rooms_list(rooms: Array[Dictionary]) -> void:
 		var game_title := str(game_meta.get("title", "Bluff"))
 		var host_name := str(r.get("host_name", "Host"))
 		var row_panel := PanelContainer.new()
-		row_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["bg_elevated"], tt.get("border", Color(1, 1, 1, 0.07)), 12, 1, 0))
+		row_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(tt["surface_secondary"], tt["border"], 16, 1, 0))
 		var rpad := MarginContainer.new()
 		rpad.add_theme_constant_override("margin_left", 12)
 		rpad.add_theme_constant_override("margin_right", 10)
@@ -718,7 +744,7 @@ func _rebuild_rooms_list(rooms: Array[Dictionary]) -> void:
 		r_name.add_theme_color_override("font_color", tt["text_primary"])
 		r_name.clip_text = true
 		var r_meta := _make_label("%s · %d/%d · %s" % [host_name, int(r["players"]), int(r["max_players"]), game_title], 11, null)
-		r_meta.add_theme_color_override("font_color", tt.get("text_secondary", tt["text_muted"]))
+		r_meta.add_theme_color_override("font_color", tt["text_secondary"])
 		info_vb.add_child(r_name)
 		info_vb.add_child(r_meta)
 		rh.add_child(info_vb)
@@ -730,7 +756,7 @@ func _rebuild_rooms_list(rooms: Array[Dictionary]) -> void:
 		join_btn.add_theme_font_size_override("font_size", 13)
 		if bold != null:
 			join_btn.add_theme_font_override("font", bold)
-		ThemeManager.style_button(join_btn, tt["accent"], tt.get("border_violet", tt["accent"]), tt.get("text_on_accent", Color.WHITE), 999, 1, 4)
+		ThemeManager.style_button(join_btn, tt["primary_btn"], Color.TRANSPARENT, tt["primary_btn_text"], 999, 0, 6)
 		Motion.attach_button_feedback(join_btn, 8)
 		join_btn.pressed.connect(func() -> void:
 			_attempt_join(ip, port)
@@ -741,17 +767,17 @@ func _rebuild_rooms_list(rooms: Array[Dictionary]) -> void:
 
 func _apply_theme(animate: bool = false) -> void:
 	var tt := ThemeManager.get_table_theme()
-	var surface: Color = tt["bg_surface"]
-	var elevated: Color = tt["bg_elevated"]
+	var surface: Color = tt["surface_elevated"]
+	var elevated: Color = tt["surface_secondary"]
 	var accent: Color = tt["accent"]
-	var cyan: Color = tt.get("cyan", accent)
-	var crimson: Color = tt.get("crimson", tt["coral"])
+	var primary_btn: Color = tt["primary_btn"]
+	var primary_fg: Color = tt["primary_btn_text"]
+	var is_light := bool(tt.get("is_light", false))
+	var icon_accent: Color = primary_btn if is_light else accent
+	var crimson: Color = tt.get("error", Color("#E03E52"))
 	var text_col: Color = tt["text_primary"]
-	var sec_col: Color = tt.get("text_secondary", tt["text_muted"])
-	var border_std: Color = tt.get("border", Color(1, 1, 1, 0.07))
-	var border_elev: Color = tt.get("border_elevated", Color(1, 1, 1, 0.12))
-	var border_violet: Color = tt.get("border_violet", accent)
-	var on_accent: Color = tt.get("text_on_accent", ThemeManager.contrast_ink(accent))
+	var sec_col: Color = tt["text_secondary"]
+	var border_std: Color = tt["border"]
 	var dis_bg: Color = tt.get("disabled_bg", surface)
 	var dis_fg: Color = tt.get("text_disabled", sec_col)
 
@@ -759,8 +785,11 @@ func _apply_theme(animate: bool = false) -> void:
 	ThemeManager.apply_table_backdrop(_bg_rect, animate, false, Vector2(0.5, 0.2), 0.0, 0.16, false)
 
 	for card in [_profile_card, _host_card, _rooms_card, _join_card]:
-		ThemeManager.morph_panel_style(card, surface, border_std, 16, 1, 8, Vector2(0, 3), animate, 0.22)
-	ThemeManager.morph_panel_style(_addr_pill, elevated, border_std, 12, 1, 0, Vector2.ZERO, animate, 0.22)
+		ThemeManager.morph_panel_style(card, surface, border_std, 22, 1, 12, Vector2(0, 4), animate, 0.22)
+	ThemeManager.morph_panel_style(_addr_pill, elevated, border_std, 14, 1, 0, Vector2.ZERO, animate, 0.22)
+	ThemeManager.morph_panel_style(_qr_panel, surface, border_std, 26, 1, 24, Vector2(0, 10), animate, 0.22)
+	if _qr_overlay != null:
+		_qr_overlay.color = Motion.get_scrim_color(0.68)
 
 	for lbl in [_title_label, _profile_title, _host_title, _rooms_title, _join_title, _qr_title, _qr_addr_lbl]:
 		if lbl != null:
@@ -768,40 +797,51 @@ func _apply_theme(animate: bool = false) -> void:
 	for lbl in [_room_name_lbl, _scan_label, _status_label, _qr_hint_lbl]:
 		if lbl != null:
 			lbl.add_theme_color_override("font_color", sec_col)
-	_local_ip_label.add_theme_color_override("font_color", cyan)
+	_local_ip_label.add_theme_color_override("font_color", icon_accent)
 	_ip_error_label.add_theme_color_override("font_color", crimson)
-	_scan_dot.icon_color = cyan
+	_scan_dot.icon_color = icon_accent
 
 	for btn in [_back_btn, _refresh_btn, _rooms_refresh_btn]:
-		ThemeManager.style_button(btn, elevated, border_std, text_col, 999, 1, 2)
+		ThemeManager.style_button(btn, elevated, border_std, text_col, 999, 1, 4)
 	_back_icon.icon_color = text_col
 	_refresh_icon.icon_color = sec_col
 	_rooms_refresh_icon.icon_color = sec_col
 
-	ThemeManager.style_button(_copy_ip_btn, elevated, border_elev, text_col, 12, 1, 0)
-	ThemeManager.style_button(_qr_btn, elevated, border_elev, text_col, 12, 1, 0)
-	_copy_icon.icon_color = cyan
-	_qr_icon.icon_color = accent
+	ThemeManager.style_button(_copy_ip_btn, elevated, border_std, text_col, 999, 1, 0)
+	ThemeManager.style_button(_qr_btn, elevated, border_std, text_col, 999, 1, 0)
+	_copy_icon.icon_color = icon_accent
+	_qr_icon.icon_color = icon_accent
 	(_copy_ip_btn.get_meta("_label") as Label).add_theme_color_override("font_color", text_col)
 	(_qr_btn.get_meta("_label") as Label).add_theme_color_override("font_color", text_col)
 
-	ThemeManager.style_button(_host_btn, accent, border_violet, on_accent, 14, 1, 8)
-	ThemeManager.style_button(_join_ip_btn, elevated, border_elev, text_col, 14, 1, 4)
-	var dis_sb := ThemeManager.make_stylebox(dis_bg, border_std, 14, 1, 0)
+	ThemeManager.style_button(_host_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 10)
+	ThemeManager.style_button(_join_ip_btn, tt.get("lan_online_bg", elevated), Color.TRANSPARENT if is_light else border_std, tt.get("lan_online_text", text_col), 999, 0 if is_light else 1, 4)
+	ThemeManager.style_button(_qr_close_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 6)
+	var dis_sb := ThemeManager.make_stylebox(dis_bg, tt.get("disabled_border", border_std), 999, 1, 0)
 	_host_btn.add_theme_stylebox_override("disabled", dis_sb)
 	_host_btn.add_theme_color_override("font_disabled_color", dis_fg)
 	_join_ip_btn.add_theme_stylebox_override("disabled", dis_sb)
 	_join_ip_btn.add_theme_color_override("font_disabled_color", dis_fg)
 
 	for le in [_nick_input, _room_name_input, _direct_ip_input]:
-		le.add_theme_stylebox_override("normal", ThemeManager.make_stylebox(elevated, border_std, 12, 1, 0))
-		le.add_theme_stylebox_override("focus", ThemeManager.make_stylebox(elevated, accent, 12, 2, 4))
+		var le_norm := ThemeManager.make_stylebox(elevated, border_std, 14, 1, 0)
+		le_norm.content_margin_left = 14.0
+		le_norm.content_margin_right = 14.0
+		le_norm.content_margin_top = 8.0
+		le_norm.content_margin_bottom = 8.0
+		var le_foc := ThemeManager.make_stylebox(elevated, icon_accent, 14, 2, 4)
+		le_foc.content_margin_left = 14.0
+		le_foc.content_margin_right = 14.0
+		le_foc.content_margin_top = 8.0
+		le_foc.content_margin_bottom = 8.0
+		le.add_theme_stylebox_override("normal", le_norm)
+		le.add_theme_stylebox_override("focus", le_foc)
 		le.add_theme_color_override("font_color", text_col)
 		le.add_theme_color_override("font_placeholder_color", tt["text_muted"])
 
 	if _qr_panel != null:
 		var solid_bg := Color(surface.r, surface.g, surface.b, 1.0)
-		_qr_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(solid_bg, border_elev, 20, 1, 22, Vector2(0, 8)))
-		ThemeManager.style_button(_qr_close_btn, accent, Color.TRANSPARENT, on_accent, 999, 0, 6)
+		_qr_panel.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(solid_bg, border_std, 26, 1, 22, Vector2(0, 8)))
+		ThemeManager.style_button(_qr_close_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 6)
 	if _toast != null:
 		_toast.refresh_theme()

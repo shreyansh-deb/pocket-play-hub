@@ -1,6 +1,6 @@
 [gd_resource type="Theme" load_steps=3 format=3]
 
-[ext_resource type="FontFile" path="res://hub/fonts/PlusJakartaSans-SemiBold.ttf" id="1_pjs"]
+[ext_resource type="FontFile" path="res://hub/assets/fonts/PlusJakartaSans-Medium.ttf" id="1_pjs"]
 
 [sub_resource type="FontVariation" id="FontVar_tnum"]
 base_font = ExtResource("1_pjs")

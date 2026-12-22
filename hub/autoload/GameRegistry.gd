@@ -29,7 +29,7 @@ func _register_default_cartridges() -> void:
 		"entry_scene": "res://games/bluff/scenes/BluffTable.tscn",
 		"badge": "2–4 Players • Card",
 		"is_playable_phase": true,
-		"preferred_orientation": DisplayServer.SCREEN_SENSOR,
+		"preferred_orientation": DisplayServer.SCREEN_SENSOR_PORTRAIT,
 	})
 
 
@@ -76,7 +76,7 @@ func has_game(game_id: String) -> bool:
 
 func get_preferred_orientation(game_id: String) -> int:
 	if _games_by_id.has(game_id):
-		return int((_games_by_id[game_id] as Dictionary).get("preferred_orientation", DisplayServer.SCREEN_SENSOR))
+		return int((_games_by_id[game_id] as Dictionary).get("preferred_orientation", DisplayServer.SCREEN_SENSOR_PORTRAIT))
 	if game_id == "drift_rush" or game_id == "arena_fps":
 		return DisplayServer.SCREEN_SENSOR_LANDSCAPE
-	return DisplayServer.SCREEN_SENSOR
+	return DisplayServer.SCREEN_SENSOR_PORTRAIT

@@ -19,7 +19,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.043, 0.051, 0.075, 1)
+color = Color(0.055, 0.141, 0.129, 1)
 
 [node name="SafeMargin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -313,19 +313,19 @@ alignment = 2
 custom_minimum_size = Vector2(168, 38)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "CALL BLUFF!"
+text = "Call bluff"
 
 [node name="PlayButton" type="Button" parent="SafeMargin/StageRoot/BottomArea/ThumbClusterVBox"]
 custom_minimum_size = Vector2(168, 46)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
-text = "PLAY"
+text = "Play"
 
 [node name="PassButton" type="Button" parent="SafeMargin/StageRoot/BottomArea/ThumbClusterVBox"]
 custom_minimum_size = Vector2(168, 34)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "PASS"
+text = "Pass"
 
 [node name="RevealBackdropOverlay" type="ColorRect" parent="."]
 visible = false
