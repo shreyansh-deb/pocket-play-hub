@@ -123,6 +123,16 @@ func _run_theme_and_autoload_checks() -> void:
 		_assert((ct["card_bg"] as Color).is_equal_approx(Color("#FFFDF9")), "get_card_theme('%s').card_bg == #FFFDF9" % tid)
 		_assert((ct["suit_red"] as Color).is_equal_approx(Color("#D92D4B")), "get_card_theme('%s').suit_red == #D92D4B" % tid)
 		_assert((ct["suit_black"] as Color).is_equal_approx(Color("#1A1D24")), "get_card_theme('%s').suit_black == #1A1D24" % tid)
+		# Complementary card backs MUST pop off tabletop & keep uniform #FFFDF9 rim
+		var back_fill: Color = tt["card_back_fill"]
+		var back_rim: Color = tt["card_back_rim"]
+		var bg_main: Color = tt["bg_main"]
+		var surf_elev: Color = tt["surface_elevated"]
+		_assert(tt.has("card_back_rim") and tt.has("card_back_inner_border") and tt.has("card_back_emblem"), "Theme '%s' exposes full card-back anatomy tokens" % tt["name"])
+		_assert(back_rim.is_equal_approx(Color("#FFFDF9")), "Theme '%s' card_back_rim == #FFFDF9" % tt["name"])
+		_assert(not back_fill.is_equal_approx(bg_main) and not back_fill.is_equal_approx(surf_elev), "Theme '%s' card_back_fill never camouflages into bg_main/surface_elevated" % tt["name"])
+		var back_dist := Vector3(back_fill.r - bg_main.r, back_fill.g - bg_main.g, back_fill.b - bg_main.b).length()
+		_assert(back_dist >= 0.30, "Theme '%s' card_back_fill contrasts distinctly against bg_main (dist=%.2f)" % [tt["name"], back_dist])
 		match tid:
 			"midnight_spruce":
 				_assert(tt["bg_main"].is_equal_approx(Color("#0E2421")), "Midnight Spruce bg_main == #0E2421")
@@ -131,25 +141,31 @@ func _run_theme_and_autoload_checks() -> void:
 				_assert(tt["accent"].is_equal_approx(Color("#FF5A36")), "Midnight Spruce coral accent == #FF5A36")
 				_assert(tt["call_bluff_btn"].is_equal_approx(Color("#C82342")), "Midnight Spruce Call Bluff distinct crimson #C82342")
 				_assert(not tt["call_bluff_btn"].is_equal_approx(tt["primary_btn"]), "Midnight Spruce Call Bluff != Play button color")
+				_assert(back_fill.is_equal_approx(Color("#D6492C")), "Midnight Spruce card back == #D6492C Rich Coral")
+				_assert((tt["card_back_emblem"] as Color).is_equal_approx(Color("#FFFDF9")), "Midnight Spruce emblem == #FFFDF9")
 			"bitter_espresso":
 				_assert(tt["bg_main"].is_equal_approx(Color("#231916")), "Bitter Espresso bg_main == #231916")
 				_assert(tt["accent"].is_equal_approx(Color("#8C9EFF")), "Bitter Espresso periwinkle accent == #8C9EFF")
+				_assert(back_fill.is_equal_approx(Color("#5562AD")), "Bitter Espresso card back == #5562AD Deep Periwinkle")
+				_assert((tt["card_back_emblem"] as Color).is_equal_approx(Color("#DFD3C3")), "Bitter Espresso emblem == #DFD3C3 Sandstone")
 			"coral_mid_navy":
 				_assert(tt["bg_main"].is_equal_approx(Color("#0A0F29")), "Coral x Mid Navy bg_main == #0A0F29")
 				_assert(tt["accent"].is_equal_approx(Color("#FF6B6B")), "Coral x Mid Navy coral accent == #FF6B6B")
 				_assert(tt["call_bluff_btn"].is_equal_approx(Color("#C82342")), "Coral x Mid Navy Call Bluff distinct crimson #C82342")
+				_assert(back_fill.is_equal_approx(Color("#D94B52")), "Coral x Mid Navy card back == #D94B52 Coral Crimson")
 			"cyprus_sand":
 				_assert(tt["bg_main"].is_equal_approx(Color("#004741")), "Cyprus x Sand bg_main == #004741")
 				_assert(tt["accent"].is_equal_approx(Color("#F0EDE6")), "Cyprus x Sand accent == #F0EDE6")
 				_assert(tt["primary_btn_text"].is_equal_approx(Color("#004741")), "Cyprus x Sand primary text == #004741")
+				_assert(back_fill.is_equal_approx(Color("#E8E2D5")), "Cyprus x Sand card back == #E8E2D5 Warm Sand")
+				_assert((tt["card_back_emblem"] as Color).is_equal_approx(Color("#004741")), "Cyprus x Sand emblem == #004741 Deep Cyprus")
 			"caramel_baby_blue":
 				_assert(bool(tt.get("is_light", false)), "Caramel x Baby Blue marked as light mode")
 				_assert(tt["bg_main"].is_equal_approx(Color("#FCEDD6")), "Caramel x Baby Blue canvas == #FCEDD6")
 				_assert(tt["surface_elevated"].is_equal_approx(Color("#FFF7EA")), "Caramel x Baby Blue elevated == #FFF7EA")
 				_assert(tt["surface_secondary"].is_equal_approx(Color("#F5DFC0")), "Caramel x Baby Blue secondary == #F5DFC0")
-				_assert(tt["card_back_fill"].is_equal_approx(Color("#F5DFC0")), "Light Mode card back fill == #F5DFC0 (never black)")
-				_assert(tt["card_back_accent"].is_equal_approx(Color("#C07F45")), "Light Mode card back emblem == #C07F45")
-				_assert(tt["card_back_border"].is_equal_approx(Color("#E2C9A7")), "Light Mode card back border == #E2C9A7")
+				_assert(back_fill.is_equal_approx(Color("#5E94B5")), "Light Mode card back == #5E94B5 Rich Baby Blue")
+				_assert((tt["card_back_emblem"] as Color).is_equal_approx(Color("#FFF7EA")), "Light Mode card back emblem == #FFF7EA")
 				_assert(tt["text_primary"].is_equal_approx(Color("#33251B")), "Light Mode primary ink == #33251B")
 				_assert(tt["primary_btn"].is_equal_approx(Color("#C07F45")), "Light Mode Play CTA == #C07F45")
 				_assert(tt["pass_bg"].is_equal_approx(Color("#97C6E0")), "Light Mode Pass == #97C6E0")
@@ -511,6 +527,9 @@ func _verify_bluff_table_active() -> bool:
 		var dist := p0.distance_to(p1)
 		_assert(dist >= 12.0, "Pile: 4 layers are visibly offset (dist=%.1fpx)" % dist)
 		_assert((stacked4[0] as CardView).shadow_size_override == 4, "Pile cards use lightweight 4px shadow")
+		var psdf0 := (stacked4[0] as CardView).get("_edge_sdf_rect") as ColorRect
+		var psdf1 := (stacked4[1] as CardView).get("_edge_sdf_rect") as ColorRect
+		_assert(psdf0 != null and psdf1 != null and psdf0.material is ShaderMaterial and psdf0.material == psdf1.material, "Face-down discard pile cards share ONE cached ShaderMaterial for batching")
 		var min_adj_ang := 999.0
 		for ai in range(stacked4.size() - 1):
 			var da := absf((stacked4[ai] as Control).rotation_degrees - (stacked4[ai + 1] as Control).rotation_degrees)
@@ -973,6 +992,94 @@ func _verify_lan_browser_loads() -> void:
 		var diff := absf((t_dict["text_primary"] as Color).get_luminance() - (t_dict["bg_primary"] as Color).get_luminance())
 		_assert(diff >= 0.55, "Theme '%s' primary text/canvas contrast >= 0.55 (got %.2f)" % [str(t_dict["name"]), diff])
 	tm.call("set_table_theme", saved_tid)
+
+	# Card Visual Craft & Shared BaseCardView Inheritance
+	_assert(ResourceLoader.exists("res://shared/cards/BaseCardView.gd"), "Shared BaseCardView.gd exists")
+	_assert(ResourceLoader.exists("res://shared/cards/cardstock_base.gdshader"), "Shared cardstock_base.gdshader exists")
+	var poker_ace := CardView.new()
+	poker_ace.setup_from_dict({"instance_id": 8801, "rank": 1, "suit": 0}, false, false)
+	root.add_child(poker_ace)
+	_assert(poker_ace is BaseCardView, "CardView extends BaseCardView")
+	var ace_cs := poker_ace.get("_center_suit") as TextureRect
+	var ace_br := poker_ace.get("_br_corner") as Control
+	var ace_sdf := poker_ace.get("_edge_sdf_rect") as ColorRect
+	_assert(ace_sdf != null and ace_sdf.material is ShaderMaterial and (ace_sdf.material as ShaderMaterial).shader.resource_path == "res://shared/cards/cardstock_base.gdshader", "CardView uses cardstock_base.gdshader")
+	_assert(ace_br != null and is_equal_approx(ace_br.rotation_degrees, 180.0), "Poker CardView bottom-right corner rotated 180 deg")
+	_assert(ace_cs != null and ace_cs.texture != null and ace_cs.texture == CardView.ACE_SPADE_ORNATE_TEX, "Ace of Spades renders ornate Spade SVG")
+	poker_ace.queue_free()
+
+	var poker_8 := CardView.new()
+	poker_8.setup_from_dict({"instance_id": 8808, "rank": 8, "suit": 1}, true, false)
+	root.add_child(poker_8)
+	var pip_pool: Array = poker_8.get("_pip_pool")
+	var vis_pips := 0
+	var rot_pips := 0
+	for p_item in pip_pool:
+		var tr := p_item as TextureRect
+		if tr.visible:
+			vis_pips += 1
+			if is_equal_approx(tr.rotation_degrees, 180.0):
+				rot_pips += 1
+	_assert(vis_pips == 8 and rot_pips == 3, "8 of Hearts renders 8 Bicycle pips with 3 bottom inverted (got %d/%d)" % [vis_pips, rot_pips])
+	poker_8.queue_free()
+
+	var poker_king := CardView.new()
+	poker_king.setup_from_dict({"instance_id": 8813, "rank": 13, "suit": 2}, false, false)
+	root.add_child(poker_king)
+	var cframe := poker_king.get("_court_frame") as TextureRect
+	_assert(cframe != null and cframe.visible and cframe.texture == CardView.COURT_KING_TEX, "King of Diamonds renders double-headed court SVG")
+	poker_king.queue_free()
+
+	# Req #6: Mode-specific player count selectors on HubMain (Bluff 2-6, UNO Classic/Flip 2-8, No Mercy/Liars 2-6)
+	var hub_p := (load("res://hub/scenes/HubMain.tscn") as PackedScene).instantiate() as Control
+	root.add_child(hub_p)
+	await process_frame
+	var pbtns: Dictionary = hub_p.get("_player_buttons")
+	_assert(pbtns.has(6) and (pbtns[6] as Button).visible and not (pbtns[7] as Button).visible, "Bluff hub shows 2-6 Players and hides 7-8")
+	hub_p.call("_on_game_tile_pressed", "uno", true, "UNO")
+	await process_frame
+	var u_tiles: Array = hub_p.get("_uno_mode_tiles")
+	(u_tiles[0]["button"] as Button).pressed.emit()
+	_assert((pbtns[8] as Button).visible, "UNO Classic hub reveals up to 8 Players")
+	(pbtns[8] as Button).pressed.emit()
+	_assert(int(hub_p.get("_selected_player_count")) == 8, "Tapping 8 on UNO Classic selects 8 Players")
+	(u_tiles[1]["button"] as Button).pressed.emit()
+	_assert(not (pbtns[7] as Button).visible and int(hub_p.get("_selected_player_count")) == 6, "Switching to UNO No Mercy clamps 8 -> 6 and hides 7-8")
+	(u_tiles[2]["button"] as Button).pressed.emit()
+	_assert((pbtns[8] as Button).visible, "Switching to UNO Flip shows 2-8 Players")
+	(u_tiles[3]["button"] as Button).pressed.emit()
+	_assert(not (pbtns[7] as Button).visible, "Switching to Liar's UNO caps at 6 Players")
+	hub_p.queue_free()
+
+	# Req #4 & #6: Bluff 2.8s Challenge Grace Window + Continue skip + 6-player multi-seat grid
+	var net6 := root.get_node_or_null("NetworkManager")
+	net6.call("configure_offline_bots", 5)
+	net6.set("pending_match_config", {"rule_preset": 0, "deck_count": 1, "player_count": 6})
+	var bluff6 := (load("res://games/bluff/scenes/BluffTable.tscn") as PackedScene).instantiate() as Control
+	root.add_child(bluff6)
+	await process_frame
+	var ctrl6: BluffMatchController = bluff6.get("_controller")
+	var b6_grid := bluff6.get("_p_opp_grid") as GridContainer
+	var b6_badges: Dictionary = bluff6.get("_opponent_badges")
+	_assert(b6_badges.size() == 5 and b6_grid != null and b6_grid.visible and b6_grid.columns == 3, "6-player Bluff mounts 5 opponents in 3-col 2-row grid")
+	# Simulate human pass/lead so Bot 2 plays and opens 2.8s Challenge Grace Window
+	var h6 := ctrl6.get_human_hand()
+	ctrl6.request_play(1, [int(h6[0]["instance_id"])], int(h6[0]["rank"]))
+	ctrl6._pending_challengers.clear()
+	ctrl6._thinking_pid = 2
+	var b2_hand := ctrl6.engine.get_player_hand(2)
+	ctrl6._execute_play(2, [int(b2_hand[0]["instance_id"])], int(h6[0]["rank"]))
+	await process_frame
+	var ginfo: Dictionary = ctrl6.get_challenge_grace_info()
+	var g_bar := bluff6.get("_bluff_grace_bar_track") as Control
+	var g_cont := bluff6.get("_grace_continue_btn") as Button
+	_assert(bool(ginfo.get("active", false)) and is_equal_approx(float(ginfo.get("total", 0.0)), 2.8), "Bot play opens 2.8s Human Challenge Grace Window")
+	_assert(g_bar != null and g_bar.visible and g_cont != null and g_cont.visible, "Call Bluff countdown bar & Continue button shown during grace window")
+	g_cont.pressed.emit()
+	await process_frame
+	var ginfo_after: Dictionary = ctrl6.get_challenge_grace_info()
+	_assert(not bool(ginfo_after.get("active", true)) and not g_bar.visible, "Tapping Continue clears 2.8s grace window cleanly")
+	bluff6.queue_free()
 
 
 func _finish_and_quit() -> void:

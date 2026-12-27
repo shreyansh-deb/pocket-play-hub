@@ -17,18 +17,20 @@ enum MatchPhase {
 	FINISHED,
 }
 
-const ROUTINE_PACE_MIN_SEC := 0.55
-const ROUTINE_PACE_MAX_SEC := 0.85
+const ROUTINE_PACE_MIN_SEC := 0.90
+const ROUTINE_PACE_MAX_SEC := 1.20
 const DELIBERATE_PACE_MIN_SEC := 0.90
-const DELIBERATE_PACE_MAX_SEC := 1.35
-const PACE_JITTER_SEC := 0.20
+const DELIBERATE_PACE_MAX_SEC := 1.20
+const PACE_JITTER_SEC := 0.05
+const BOT_POST_ACTION_PAUSE_SEC := 0.75
 const BOT_REACTION_MIN_SEC := 1.20
 const BOT_REACTION_MAX_SEC := 1.35
+const BLUFF_CHALLENGE_GRACE_SEC := 2.80
 const BLUFF_REVEAL_SEC := 1.80
 const PENDING_WIN_HUMAN_WINDOW_SEC := 4.50
 const BOT_CHALLENGE_HESITATION_MIN_SEC := 0.40
 const BOT_CHALLENGE_HESITATION_MAX_SEC := 0.90
-const BOT_DISPLAY_NAMES := ["Nova", "Raze", "Koi"]
+const BOT_DISPLAY_NAMES := ["Nova", "Raze", "Koi", "Vex", "Juno", "Zed", "Mira"]
 
 var engine: BluffEngine = BluffEngine.new()
 var config: BluffConfig
@@ -50,6 +52,8 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _turn_timer: Timer
 var _reveal_timer: Timer
 var _pending_win_timer: Timer
+var _grace_timer: Timer
+var _readability_timer: Timer
 
 var _stats: Dictionary = {}
 var _last_play_secret_bluff: bool = false
@@ -60,6 +64,12 @@ var _pending_challengers: Array[int] = []
 var _cached_public_state: Dictionary = {}
 var _cached_private_hand: Array[Dictionary] = []
 var _client_pending_timer_sec: float = 0.0
+var _grace_active: bool = false
+var _grace_total_sec: float = 0.0
+var _post_action_pause_active: bool = false
+var _thinking_pid: int = -1
+var _client_grace_remaining: float = 0.0
+var _client_grace_total: float = 0.0
 
 
 func _ready() -> void:
@@ -79,10 +89,23 @@ func _ready() -> void:
 	_pending_win_timer.timeout.connect(_on_pending_win_timer_timeout)
 	add_child(_pending_win_timer)
 
+	_grace_timer = Timer.new()
+	_grace_timer.one_shot = true
+	_grace_timer.timeout.connect(_on_grace_timer_timeout)
+	add_child(_grace_timer)
+
+	_readability_timer = Timer.new()
+	_readability_timer.one_shot = true
+	_readability_timer.timeout.connect(_on_readability_timer_timeout)
+	add_child(_readability_timer)
+
 
 func _process(delta: float) -> void:
-	if is_lan_mode and not is_host_authority and _client_pending_timer_sec > 0.0:
-		_client_pending_timer_sec = maxf(0.0, _client_pending_timer_sec - delta)
+	if is_lan_mode and not is_host_authority:
+		if _client_pending_timer_sec > 0.0:
+			_client_pending_timer_sec = maxf(0.0, _client_pending_timer_sec - delta)
+		if _client_grace_remaining > 0.0:
+			_client_grace_remaining = maxf(0.0, _client_grace_remaining - delta)
 
 
 func set_network_manager(net: Node) -> void:
@@ -104,7 +127,7 @@ func start_offline_match(p_config: BluffConfig, total_players: int = 4, rng_seed
 	human_player_id = 1
 
 	config = p_config if p_config != null else BluffConfig.create_indian_free_rank(1)
-	var count := clampi(total_players, 2, 4)
+	var count := clampi(total_players, 2, 6)
 	var player_ids: Array[int] = []
 	player_profiles.clear()
 	player_statuses.clear()
@@ -213,7 +236,7 @@ func start_lan_match(serialized_config: Dictionary) -> Dictionary:
 		}
 		player_statuses[pid] = "Ready"
 
-	var target_players := clampi(int(serialized_config.get("target_players", ordered_ids.size())), 2, 4)
+	var target_players := clampi(int(serialized_config.get("target_players", ordered_ids.size())), 2, 6)
 	var fill_with_bots := bool(serialized_config.get("fill_with_bots", true))
 	var personalities := [
 		BluffBotAI.Personality.CAUTIOUS,
@@ -297,6 +320,16 @@ func request_call_bluff(caller_id: int) -> Dictionary:
 	return _execute_call_bluff(caller_id)
 
 
+func request_skip_grace_window(player_id: int = -1) -> void:
+	if is_lan_mode and not is_host_authority:
+		rpc_id(1, "server_request_skip_grace")
+		_client_grace_remaining = 0.0
+		state_changed.emit()
+		return
+	var caller := player_id if player_id != -1 else local_player_id
+	_execute_skip_grace(caller)
+
+
 @rpc("any_peer", "reliable")
 func server_client_ready() -> void:
 	if not is_lan_mode or not is_host_authority or _phase == MatchPhase.IDLE:
@@ -349,6 +382,16 @@ func server_request_call_bluff() -> void:
 	if not engine.player_order.has(sender_id):
 		return
 	_execute_call_bluff(sender_id)
+
+
+@rpc("any_peer", "reliable")
+func server_request_skip_grace() -> void:
+	if not is_lan_mode or not is_host_authority:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not engine.player_order.has(sender_id):
+		return
+	_execute_skip_grace(sender_id)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -419,6 +462,13 @@ func client_receive_public_state(pub_state: Dictionary, event_info: Dictionary) 
 	else:
 		_client_pending_timer_sec = 0.0
 
+	if ev_type == "play" and float(event_info.get("grace_total", 0.0)) > 0.0:
+		_client_grace_total = float(event_info.get("grace_total", 0.0))
+		_client_grace_remaining = _client_grace_total
+	elif ev_type in ["bluff", "pass", "grace_skip", "match_won"] or _phase != MatchPhase.AWAITING_TURN:
+		_client_grace_remaining = 0.0
+		_client_grace_total = 0.0
+
 	state_changed.emit()
 
 
@@ -456,6 +506,16 @@ func _execute_play(player_id: int, instance_ids: Array[int], declared_rank: int)
 	if int(res.get("pending_winner_id", -1)) == player_id:
 		last_event_text = "%s played final %dx %s — Bluff check!" % [get_player_name(player_id), count, rank_str]
 
+	var actor_is_bot := bool(player_profiles.get(player_id, {}).get("is_bot", false))
+	var open_grace := actor_is_bot and (not engine.is_finished) and _has_any_human_challenger(player_id)
+	if open_grace:
+		_grace_total_sec = PENDING_WIN_HUMAN_WINDOW_SEC if int(res.get("pending_winner_id", -1)) != -1 else BLUFF_CHALLENGE_GRACE_SEC
+		_grace_active = true
+		_grace_timer.start(_grace_total_sec)
+	elif actor_is_bot and not engine.is_finished and bool(player_profiles.get(engine.get_current_player_id(), {}).get("is_bot", false)):
+		_post_action_pause_active = true
+		_readability_timer.start(BOT_POST_ACTION_PAUSE_SEC)
+
 	if is_lan_mode and is_host_authority:
 		_send_private_hand(player_id)
 		_broadcast_public_state({
@@ -463,6 +523,7 @@ func _execute_play(player_id: int, instance_ids: Array[int], declared_rank: int)
 			"player_id": player_id,
 			"count": count,
 			"declared_rank": declared_rank,
+			"grace_total": _grace_total_sec if open_grace else 0.0,
 		})
 
 	play_announced.emit(player_id, count, declared_rank)
@@ -475,6 +536,7 @@ func _execute_pass(player_id: int) -> Dictionary:
 	if _phase != MatchPhase.AWAITING_TURN:
 		return {"ok": false, "error": "Match is not awaiting a turn"}
 
+	var actor_is_bot := bool(player_profiles.get(player_id, {}).get("is_bot", false))
 	_stop_turn_and_win_timers()
 	var active_rank_before := engine.current_declared_rank if engine.current_declared_rank > 0 else -1
 	var was_pending_win := (engine.pending_winner_id != -1)
@@ -519,6 +581,10 @@ func _execute_pass(player_id: int) -> Dictionary:
 			_last_play_secret_bluff = false
 		_finish_match()
 		return res
+
+	if actor_is_bot and bool(player_profiles.get(engine.get_current_player_id(), {}).get("is_bot", false)):
+		_post_action_pause_active = true
+		_readability_timer.start(BOT_POST_ACTION_PAUSE_SEC)
 
 	if is_lan_mode and is_host_authority:
 		_broadcast_public_state({
@@ -654,7 +720,78 @@ func get_pending_win_time_left() -> float:
 		return _client_pending_timer_sec
 	if _pending_win_timer != null and not _pending_win_timer.is_stopped():
 		return _pending_win_timer.time_left
+	if _grace_active and engine.pending_winner_id != -1 and _grace_timer != null and not _grace_timer.is_stopped():
+		return _grace_timer.time_left
 	return 0.0
+
+
+func get_challenge_grace_info() -> Dictionary:
+	if is_lan_mode and not is_host_authority:
+		return {
+			"active": _client_grace_remaining > 0.0 and _client_grace_total > 0.0,
+			"remaining": _client_grace_remaining,
+			"total": _client_grace_total,
+		}
+	var rem := _grace_timer.time_left if (_grace_active and _grace_timer != null and not _grace_timer.is_stopped()) else 0.0
+	return {
+		"active": _grace_active and rem > 0.0 and _grace_total_sec > 0.0,
+		"remaining": rem,
+		"total": _grace_total_sec,
+	}
+
+
+func is_post_action_pausing() -> bool:
+	return _post_action_pause_active
+
+
+func is_seat_thinking(pid: int) -> bool:
+	return _thinking_pid == pid and _phase == MatchPhase.AWAITING_TURN and not _post_action_pause_active and not _grace_active
+
+
+func _has_any_human_challenger(accused_id: int) -> bool:
+	for pid_var in player_profiles.keys():
+		var pid := int(pid_var)
+		if not bool(player_profiles[pid_var].get("is_bot", false)) and can_player_call_bluff(pid) and pid != accused_id:
+			return true
+	return false
+
+
+func _execute_skip_grace(_caller_id: int) -> void:
+	if not _grace_active:
+		return
+	if _grace_timer != null:
+		_grace_timer.stop()
+	_grace_active = false
+	_grace_total_sec = 0.0
+	_client_grace_remaining = 0.0
+	_client_grace_total = 0.0
+	if is_lan_mode and is_host_authority:
+		_broadcast_public_state({"type": "grace_skip"})
+	if engine.pending_winner_id != -1 and not bool(player_profiles.get(engine.get_current_player_id(), {}).get("is_bot", false)):
+		_execute_pass(engine.get_current_player_id())
+		return
+	state_changed.emit()
+	_schedule_if_needed()
+
+
+func _on_grace_timer_timeout() -> void:
+	if not is_host_authority or _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
+		_grace_active = false
+		return
+	_grace_active = false
+	_grace_total_sec = 0.0
+	if engine.pending_winner_id != -1 and not bool(player_profiles.get(engine.get_current_player_id(), {}).get("is_bot", false)):
+		_execute_pass(engine.get_current_player_id())
+		return
+	if is_lan_mode and is_host_authority:
+		_broadcast_public_state({"type": "grace_skip"})
+	state_changed.emit()
+	_schedule_if_needed()
+
+
+func _on_readability_timer_timeout() -> void:
+	_post_action_pause_active = false
+	_schedule_if_needed()
 
 
 func can_player_pass(pid: int) -> bool:
@@ -803,19 +940,24 @@ func _schedule_if_needed() -> void:
 		return
 	if _phase != MatchPhase.AWAITING_TURN or engine.is_finished:
 		return
+	if _grace_active or _post_action_pause_active:
+		return
 	if not _pending_challengers.is_empty():
+		_thinking_pid = -1
 		_turn_timer.start(_rng.randf_range(BOT_CHALLENGE_HESITATION_MIN_SEC, BOT_CHALLENGE_HESITATION_MAX_SEC))
 		return
 	var current_pid := engine.get_current_player_id()
 	var profile: Dictionary = player_profiles.get(current_pid, {})
 	if bool(profile.get("is_bot", false)):
+		_thinking_pid = current_pid
 		var delay := _rng.randf_range(ROUTINE_PACE_MIN_SEC, ROUTINE_PACE_MAX_SEC)
-		if engine.last_play.is_empty():
-			delay = _rng.randf_range(DELIBERATE_PACE_MIN_SEC, DELIBERATE_PACE_MAX_SEC)
-		delay = maxf(0.35, delay + _rng.randf_range(-PACE_JITTER_SEC, PACE_JITTER_SEC))
+		delay = clampf(delay + _rng.randf_range(-PACE_JITTER_SEC, PACE_JITTER_SEC), 0.90, 1.20)
+		state_changed.emit()
 		_turn_timer.start(delay)
-	elif engine.pending_winner_id != -1:
-		_pending_win_timer.start(PENDING_WIN_HUMAN_WINDOW_SEC)
+	else:
+		_thinking_pid = -1
+		if engine.pending_winner_id != -1:
+			_pending_win_timer.start(PENDING_WIN_HUMAN_WINDOW_SEC)
 
 
 func _on_turn_timer_timeout() -> void:
@@ -1029,6 +1171,16 @@ func _stop_turn_and_win_timers() -> void:
 		_turn_timer.stop()
 	if _pending_win_timer != null:
 		_pending_win_timer.stop()
+	if _grace_timer != null:
+		_grace_timer.stop()
+	if _readability_timer != null:
+		_readability_timer.stop()
+	_grace_active = false
+	_grace_total_sec = 0.0
+	_post_action_pause_active = false
+	_thinking_pid = -1
+	_client_grace_remaining = 0.0
+	_client_grace_total = 0.0
 
 
 func _stop_all_timers() -> void:

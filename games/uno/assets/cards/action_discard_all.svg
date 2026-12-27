@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <!-- Official-style UNO No Mercy Discard All: fanned stack of cards sweeping down -->
+  <g transform="rotate(-14 23 28)">
+    <rect x="13" y="12" width="18" height="27" rx="3.2" fill="#FFFFFF" opacity="0.45"/>
+  </g>
+  <g transform="rotate(-2 29 25)">
+    <rect x="19" y="10" width="18" height="27" rx="3.2" fill="#FFFFFF" opacity="0.72"/>
+  </g>
+  <g transform="rotate(10 35 24)">
+    <rect x="25" y="9" width="18" height="27" rx="3.2" fill="#FFFFFF"/>
+  </g>
+  <!-- Sweeping downward discard arrow across bottom -->
+  <path d="M18 42 C25 46, 39 46, 46 41" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M32 39 V54" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M24 47 L32 55.5 L40 47" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

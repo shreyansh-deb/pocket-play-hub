@@ -252,3 +252,11 @@ func _test_final_card_pending_win_resolution() -> void:
 	eng_c.play_cards(1, [last_c["instance_id"]], last_c["rank"])
 	var pass_win := eng_c.pass_turn(2)
 	_assert(pass_win.get("ok", false) and pass_win.get("match_finished", false) and pass_win.get("winner_id", -1) == 1, "unchallenged pass resolves P1 victory")
+
+	var eng6 := BluffEngineScript.new()
+	var cfg6 := BluffConfigScript.create_indian_free_rank(1, BluffConfigScript.BluffCallerMode.ANYONE)
+	_assert(eng6.setup_match([1, 2, 3, 4, 5, 6], cfg6, 808).get("ok", false), "BluffEngine deals clean 6-player match on 1 deck")
+	var sum6 := 0
+	for pid in [1, 2, 3, 4, 5, 6]:
+		sum6 += eng6.get_player_hand(pid).size()
+	_assert(sum6 == 52, "6-player Bluff deal distributes all 52 cards (sum=%d)" % sum6)

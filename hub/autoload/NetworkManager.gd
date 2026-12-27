@@ -2,6 +2,7 @@ extends Node
 ## Transport-agnostic session & lobby manager supporting Offline Bots, LAN ENet, and Phase 4 Online Rooms.
 
 const LanDiscoveryScript := preload("res://hub/network/LanDiscovery.gd")
+const GameRegistryScript := preload("res://hub/autoload/GameRegistry.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 const PROFILE_SECTION := "profile"
 
@@ -123,7 +124,7 @@ func host_lan_room(room_name: String, port: int = 7777, max_players: int = 4) ->
 	clear_players()
 
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(port, maxi(1, max_players - 1))
+	var err := peer.create_server(port, maxi(7, max_players - 1))
 	if err != OK:
 		last_status_message = "Failed to host LAN room on port %d (err %d)." % [port, err]
 		connection_failed.emit(last_status_message)
@@ -146,7 +147,7 @@ func host_lan_room(room_name: String, port: int = 7777, max_players: int = 4) ->
 		"rule_preset": int(room_config.get("rule_preset", 0)),
 		"deck_count": clampi(int(room_config.get("deck_count", 1)), 1, 4),
 		"fill_with_bots": bool(room_config.get("fill_with_bots", true)),
-		"target_players": clampi(max_players, 2, 4),
+		"target_players": clampi(max_players, 2, _current_mode_max_players()),
 		"port": port,
 	}
 	room_code = "%s:%d" % [LanDiscoveryScript.get_primary_local_ipv4(), port]
@@ -199,11 +200,15 @@ func prepare_online_room(code: String = "") -> Dictionary:
 	return {"ok": true, "mode": session_mode, "room_code": room_code, "message": last_status_message}
 
 
+func _current_mode_max_players() -> int:
+	return GameRegistryScript.get_mode_max_players(str(room_config.get("game_id", "bluff")), str(room_config.get("uno_mode", "uno_classic")))
+
+
 func apply_hub_preferences(patch: Dictionary) -> void:
 	for k in patch.keys():
 		room_config[k] = patch[k]
 	room_config["deck_count"] = clampi(int(room_config.get("deck_count", 1)), 1, 4)
-	room_config["target_players"] = clampi(int(room_config.get("target_players", 4)), 2, 4)
+	room_config["target_players"] = clampi(int(room_config.get("target_players", 4)), 2, _current_mode_max_players())
 
 
 func update_room_config(patch: Dictionary) -> void:
@@ -212,7 +217,7 @@ func update_room_config(patch: Dictionary) -> void:
 	for k in patch.keys():
 		room_config[k] = patch[k]
 	room_config["deck_count"] = clampi(int(room_config.get("deck_count", 1)), 1, 4)
-	room_config["target_players"] = clampi(int(room_config.get("target_players", 4)), 2, 4)
+	room_config["target_players"] = clampi(int(room_config.get("target_players", 4)), 2, _current_mode_max_players())
 	_sync_lobby_to_all()
 
 
@@ -229,7 +234,7 @@ func set_local_ready(is_ready: bool) -> void:
 
 func get_effective_participant_count() -> int:
 	var human_count := players.size()
-	var target := clampi(int(room_config.get("target_players", 4)), 2, 4)
+	var target := clampi(int(room_config.get("target_players", 4)), 2, _current_mode_max_players())
 	if bool(room_config.get("fill_with_bots", true)):
 		return maxi(human_count, target)
 	return human_count

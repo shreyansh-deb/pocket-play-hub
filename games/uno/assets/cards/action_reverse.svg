@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <!-- Authentic Mattel UNO diagonally angled interlocking Reverse arrows -->
+  <g transform="rotate(-32 32 32)">
+    <path d="M14 27 C14 19 20 14 29 14 H39 V8 L53 18.5 L39 29 V23 H28 C24.2 23 22 24.8 22 28 Z" fill="#FFFFFF"/>
+    <path transform="rotate(180 32 32)" d="M14 27 C14 19 20 14 29 14 H39 V8 L53 18.5 L39 29 V23 H28 C24.2 23 22 24.8 22 28 Z" fill="#FFFFFF"/>
+  </g>
+</svg>

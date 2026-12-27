@@ -4,12 +4,15 @@ extends Control
 ## visible multi-game switcher strip, shrink-to-content Setup card, and full-height Appearance sheet.
 
 const CardViewScene := preload("res://games/bluff/ui/CardView.gd")
+const UnoCardViewScene := preload("res://games/uno/ui/UnoCardView.gd")
+const UnoRulesetScript := preload("res://games/uno/core/UnoRuleset.gd")
+const GameRegistryScript := preload("res://hub/autoload/GameRegistry.gd")
 const BrandLogoTex := preload("res://hub/assets/branding/logo_mark.svg")
 const SuitIconScene := preload("res://hub/ui/SuitIcon.gd")
 const UiIconScene := preload("res://hub/ui/UiIcon.gd")
 const ToastBannerScene := preload("res://hub/ui/ToastBanner.gd")
 const ToggleSwitchScene := preload("res://hub/ui/ToggleSwitch.gd")
-const CARD_EDGE_AA_SHADER := preload("res://games/bluff/shaders/card_edge_aa.gdshader")
+const CARD_EDGE_AA_SHADER := preload("res://shared/cards/cardstock_base.gdshader")
 const SUIT_DIAMOND_TEX := preload("res://games/bluff/assets/suits/diamond.svg")
 const CARD_CREST_TEX := preload("res://hub/assets/icons/card_crest.svg")
 
@@ -53,12 +56,16 @@ const THEME_FULL_TILE_H := 76.0
 @onready var _hero_summary_label: Label = $SafeMargin/MainVBox/ContentHBox/HeroCard/HeroMargin/HeroVBox/HeroSummaryPill/HeroSummaryMargin/HeroSummaryLabel
 
 @onready var _setup_card: PanelContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard
+@onready var _setup_vbox: VBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox
+@onready var _rules_section: VBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox
 @onready var _rules_header_box: BoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox
 @onready var _rules_title: Label = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox/RulesTitle
 @onready var _rule_summary_label: Label = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesHeaderHBox/RuleSummaryLabel
 @onready var _rules_pill_row: HBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/RulesSectionVBox/RulesPillRow
+@onready var _decks_row: HBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow
 @onready var _decks_title: Label = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow/DecksTitle
 @onready var _decks_pill_row: HBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/DecksRow/DecksPillRow
+@onready var _players_row: HBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow
 @onready var _players_title: Label = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow/PlayersTitle
 @onready var _players_pill_row: HBoxContainer = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/PlayersRow/PlayersPillRow
 @onready var _setup_flex_spacer: Control = $SafeMargin/MainVBox/ContentHBox/SetupCard/SetupMargin/SetupVBox/SetupFlexSpacer
@@ -101,6 +108,7 @@ const THEME_FULL_TILE_H := 76.0
 @onready var _modal_haptics_toggle: Button = $CustomizeOverlay/Center/ModalPanel/ModalMargin/ModalVBox/PrefsRowHBox/ModalHapticsToggle
 
 var _selected_game_id: String = "bluff"
+var _selected_uno_mode: String = "uno_classic"
 var _selected_rule_preset: int = BluffConfig.RulePreset.INDIAN_FREE_RANK
 var _selected_deck_count: int = 1
 var _selected_player_count: int = 4
@@ -121,6 +129,13 @@ var _theme_grid: GridContainer = null
 var _button_badges: Dictionary = {}
 var _hero_cards: Array[CardView] = []
 var _hero_card_specs: Array[Dictionary] = []
+var _uno_hero_cards: Array[UnoCardView] = []
+var _uno_hero_specs: Array[Dictionary] = []
+var _uno_modes_container: VBoxContainer = null
+var _uno_modes_title: Label = null
+var _uno_modes_hint: Label = null
+var _uno_modes_grid: GridContainer = null
+var _uno_mode_tiles: Array[Dictionary] = []
 var _fan_glow_violet: TextureRect = null
 var _fan_glow_cyan: TextureRect = null
 var _bob_time: float = 0.0
@@ -197,6 +212,7 @@ func _ready() -> void:
 
 	_populate_game_switcher()
 	_populate_setup_pills()
+	_build_uno_modes_grid()
 	_build_hero_card_fan()
 	_build_custom_modal_controls()
 	_build_customize_options()
@@ -338,7 +354,7 @@ func _on_layout_mode_changed(is_port: bool, vp_sz: Vector2) -> void:
 		_selected_game_title.add_theme_font_size_override("font_size", 29)
 		_selected_game_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_selected_game_desc.custom_minimum_size = Vector2(minf(300.0, vp_sz.x - 64.0), 0.0)
-		_hero_fan_host.custom_minimum_size = Vector2(256.0, 154.0)
+		_hero_fan_host.custom_minimum_size = Vector2(256.0, 118.0 if vp_sz.y < 700.0 else 154.0)
 		_hero_fan_host.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 		_setup_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -445,20 +461,36 @@ func _run_orientation_flip(seq_id: int, old_rects: Dictionary, old_vp: Vector2, 
 
 
 func _sync_switcher_buttons(is_port: bool, vp_sz: Vector2) -> void:
-	for gid_var in _game_tab_refs.keys():
-		var info: Dictionary = _game_tab_refs[gid_var]
-		var btn: Button = info["button"]
-		var badge: Dictionary = info["badge"]
-		var playable: bool = bool(info["playable"])
-		var title_str: String = str(info["title"])
-		var lbl: Label = badge["label"]
-		if is_port:
-			var tight := vp_sz.x < 385.0
-			btn.custom_minimum_size = Vector2(72 if playable else (98 if tight else 112), 34)
-			lbl.text = title_str
-			lbl.add_theme_font_size_override("font_size", 12 if not tight else 11)
-		else:
-			btn.custom_minimum_size = Vector2(92 if playable else 132, 36)
+	if is_port:
+		var ultra_narrow := vp_sz.x < 375.0
+		var tight := vp_sz.x < 400.0
+		_game_switcher_hbox.add_theme_constant_override("separation", 4 if ultra_narrow else 6)
+		for gid_var in _game_tab_refs.keys():
+			var info: Dictionary = _game_tab_refs[gid_var]
+			var btn: Button = info["button"]
+			var badge: Dictionary = info["badge"]
+			var playable: bool = bool(info["playable"])
+			var title_str: String = str(info["title"])
+			var lbl: Label = badge["label"]
+			if ultra_narrow:
+				var short_t := "Drift" if title_str == "Drift Rush" else ("Arena" if title_str == "Arena FPS" else title_str)
+				btn.custom_minimum_size = Vector2(56 if playable else 72, 34)
+				lbl.text = short_t
+				lbl.add_theme_font_size_override("font_size", 11)
+			else:
+				btn.custom_minimum_size = Vector2(62 if playable else (88 if tight else 94), 34)
+				lbl.text = title_str
+				lbl.add_theme_font_size_override("font_size", 11 if tight else 12)
+	else:
+		_game_switcher_hbox.add_theme_constant_override("separation", 8)
+		for gid_var in _game_tab_refs.keys():
+			var info: Dictionary = _game_tab_refs[gid_var]
+			var btn: Button = info["button"]
+			var badge: Dictionary = info["badge"]
+			var playable: bool = bool(info["playable"])
+			var title_str: String = str(info["title"])
+			var lbl: Label = badge["label"]
+			btn.custom_minimum_size = Vector2(84 if playable else 122, 36)
 			lbl.text = title_str if playable else ("%s · Soon" % title_str)
 			lbl.add_theme_font_size_override("font_size", 13 if playable else 12)
 
@@ -562,7 +594,8 @@ func _process(delta: float) -> void:
 		if _fps_refresh_accum >= 0.25:
 			_fps_refresh_accum = 0.0
 			_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
-	if not _hero_cards.is_empty() and _hero_cards.size() == _hero_card_specs.size():
+	var is_uno := (_selected_game_id == "uno")
+	if not is_uno and not _hero_cards.is_empty() and _hero_cards.size() == _hero_card_specs.size():
 		if Motion.reduced_motion:
 			for i in range(_hero_cards.size()):
 				var base_pos: Vector2 = _hero_card_specs[i].get("base_pos", _hero_cards[i].position)
@@ -573,6 +606,17 @@ func _process(delta: float) -> void:
 				var base_pos: Vector2 = _hero_card_specs[i].get("base_pos", _hero_cards[i].position)
 				var phase: float = float(_hero_card_specs[i].get("phase", 0.0))
 				_hero_cards[i].position.y = base_pos.y + sin(_bob_time * 1.9 + phase) * 3.0
+	elif is_uno and not _uno_hero_cards.is_empty() and _uno_hero_cards.size() == _uno_hero_specs.size():
+		if Motion.reduced_motion:
+			for i in range(_uno_hero_cards.size()):
+				var base_pos: Vector2 = _uno_hero_specs[i].get("base_pos", _uno_hero_cards[i].position)
+				_uno_hero_cards[i].position.y = base_pos.y
+		else:
+			_bob_time += delta
+			for i in range(_uno_hero_cards.size()):
+				var base_pos: Vector2 = _uno_hero_specs[i].get("base_pos", _uno_hero_cards[i].position)
+				var phase: float = float(_uno_hero_specs[i].get("phase", 0.0))
+				_uno_hero_cards[i].position.y = base_pos.y + sin(_bob_time * 1.9 + phase) * 3.0
 
 
 func _apply_fonts() -> void:
@@ -715,6 +759,8 @@ func _build_hero_card_fan() -> void:
 		child.queue_free()
 	_hero_cards.clear()
 	_hero_card_specs.clear()
+	_uno_hero_cards.clear()
+	_uno_hero_specs.clear()
 
 	_fan_glow_violet = _make_radial_glow_rect()
 	_fan_glow_cyan = _make_radial_glow_rect()
@@ -739,13 +785,35 @@ func _build_hero_card_fan() -> void:
 		spec_copy["dx"] = 0.0
 		spec_copy["dy"] = 0.0
 		_hero_card_specs.append(spec_copy)
+
+	var uno_specs := [
+		{"instance_id": 2001, "color": UnoCardData.CardColor.RED, "value": UnoCardData.CardValue.SEVEN, "angle": -18.0, "phase": 0.0},
+		{"instance_id": 2002, "color": UnoCardData.CardColor.YELLOW, "value": UnoCardData.CardValue.DRAW_TWO, "angle": -6.0, "phase": 0.9},
+		{"instance_id": 2003, "color": UnoCardData.CardColor.GREEN, "value": UnoCardData.CardValue.REVERSE, "angle": 6.0, "phase": 1.8},
+		{"instance_id": 2004, "color": UnoCardData.CardColor.WILD, "value": UnoCardData.CardValue.WILD, "angle": 18.0, "phase": 2.7},
+	]
+	for us in uno_specs:
+		var ucv := UnoCardViewScene.new()
+		ucv.shadow_size_override = 10
+		ucv.setup_from_dict({"instance_id": us["instance_id"], "color": us["color"], "value": us["value"]}, false, false)
+		ucv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ucv.rotation_degrees = float(us["angle"])
+		ucv.visible = false
+		_hero_fan_host.add_child(ucv)
+		_uno_hero_cards.append(ucv)
+		var u_copy: Dictionary = us.duplicate()
+		u_copy["base_pos"] = Vector2.ZERO
+		u_copy["dx"] = 0.0
+		u_copy["dy"] = 0.0
+		_uno_hero_specs.append(u_copy)
+
 	_apply_hero_fan_scale(_is_portrait)
 	_layout_hero_cards()
 
 
 func _apply_hero_fan_scale(_is_port: bool) -> void:
 	var csz := Vector2(88.0, 122.0)
-	var rad := 15
+	var rad := 8
 	var dxs := [-114.0, -44.0, 26.0]
 	var dys := [-54.0, -64.0, -52.0]
 	for i in range(mini(_hero_cards.size(), _hero_card_specs.size())):
@@ -754,6 +822,16 @@ func _apply_hero_fan_scale(_is_port: bool) -> void:
 		cv.pivot_offset = csz * 0.5
 		_hero_card_specs[i]["dx"] = dxs[i]
 		_hero_card_specs[i]["dy"] = dys[i]
+
+	var u_csz := Vector2(78.0, 109.0)
+	var u_dxs := [-106.0, -61.0, -16.0, 29.0]
+	var u_dys := [-46.0, -58.0, -58.0, -46.0]
+	for j in range(mini(_uno_hero_cards.size(), _uno_hero_specs.size())):
+		var ucv := _uno_hero_cards[j]
+		ucv.set_custom_card_size(u_csz, 7)
+		ucv.pivot_offset = u_csz * 0.5
+		_uno_hero_specs[j]["dx"] = u_dxs[j]
+		_uno_hero_specs[j]["dy"] = u_dys[j]
 
 
 func _make_radial_glow_rect() -> TextureRect:
@@ -812,6 +890,191 @@ func _layout_hero_cards() -> void:
 		var pos := Vector2(cx + float(spec["dx"]), cy + float(spec["dy"]))
 		spec["base_pos"] = pos
 		_hero_cards[i].position = pos
+	for j in range(mini(_uno_hero_cards.size(), _uno_hero_specs.size())):
+		var uspec := _uno_hero_specs[j]
+		var upos := Vector2(cx + float(uspec["dx"]), cy + float(uspec["dy"]))
+		uspec["base_pos"] = upos
+		_uno_hero_cards[j].position = upos
+
+
+func _build_uno_modes_grid() -> void:
+	if _setup_vbox == null:
+		return
+	var bold := ThemeManager.get_bold_font()
+	var semi := ThemeManager.get_semibold_font()
+	var reg := ThemeManager.get_regular_font()
+
+	_uno_modes_container = VBoxContainer.new()
+	_uno_modes_container.name = "UnoModesContainer"
+	_uno_modes_container.visible = false
+	_uno_modes_container.add_theme_constant_override("separation", 8)
+	_setup_vbox.add_child(_uno_modes_container)
+	_setup_vbox.move_child(_uno_modes_container, 0)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	_uno_modes_container.add_child(hdr)
+
+	_uno_modes_title = Label.new()
+	_uno_modes_title.text = "UNO modes"
+	_uno_modes_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_uno_modes_title.add_theme_font_size_override("font_size", 14)
+	if semi != null:
+		_uno_modes_title.add_theme_font_override("font", semi)
+	hdr.add_child(_uno_modes_title)
+
+	_uno_modes_hint = Label.new()
+	_uno_modes_hint.text = "All 4 modes ready"
+	_uno_modes_hint.add_theme_font_size_override("font_size", 12)
+	if reg != null:
+		_uno_modes_hint.add_theme_font_override("font", reg)
+	hdr.add_child(_uno_modes_hint)
+
+	_uno_modes_grid = GridContainer.new()
+	_uno_modes_grid.name = "UnoModesGrid"
+	_uno_modes_grid.columns = 2
+	_uno_modes_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_uno_modes_grid.add_theme_constant_override("h_separation", 8)
+	_uno_modes_grid.add_theme_constant_override("v_separation", 8)
+	_uno_modes_container.add_child(_uno_modes_grid)
+	_uno_mode_tiles.clear()
+
+	for m_info in UnoRulesetScript.get_catalog_modes():
+		var mid := str(m_info["id"])
+		var mtitle := str(m_info["title"])
+		var msub := str(m_info["subtitle"])
+		var maccent: Color = m_info["accent"]
+		var mplayable := bool(m_info["playable"])
+
+		var btn := Button.new()
+		btn.name = "UnoMode_" + mid
+		btn.custom_minimum_size = Vector2(0, 68)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.text = ""
+		btn.focus_mode = Control.FOCUS_NONE
+		Motion.attach_button_feedback(btn, 8)
+		btn.pressed.connect(func() -> void:
+			_play_tap_feedback(8)
+			if not mplayable:
+				_show_toast("Coming in next update", false)
+				return
+			_selected_uno_mode = mid
+			_refresh_uno_mode_tiles()
+			_refresh_selected_game()
+		)
+		_uno_modes_grid.add_child(btn)
+
+		var pad := MarginContainer.new()
+		pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pad.add_theme_constant_override("margin_left", 8)
+		pad.add_theme_constant_override("margin_top", 8)
+		pad.add_theme_constant_override("margin_right", 8)
+		pad.add_theme_constant_override("margin_bottom", 8)
+		btn.add_child(pad)
+
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_theme_constant_override("separation", 3)
+		pad.add_child(vb)
+
+		var top_r := HBoxContainer.new()
+		top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_r.add_theme_constant_override("separation", 5)
+		vb.add_child(top_r)
+
+		var swatch := Panel.new()
+		swatch.custom_minimum_size = Vector2(9, 9)
+		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		swatch.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(maccent, Color.TRANSPARENT, 999, 0, 0))
+		top_r.add_child(swatch)
+
+		var t_lbl := Label.new()
+		t_lbl.text = mtitle
+		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t_lbl.clip_text = false
+		t_lbl.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t_lbl.add_theme_font_size_override("font_size", 12)
+		if bold != null:
+			t_lbl.add_theme_font_override("font", bold)
+		top_r.add_child(t_lbl)
+
+		var badge_pill := PanelContainer.new()
+		badge_pill.visible = not mplayable
+		badge_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		badge_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var b_pad := MarginContainer.new()
+		b_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b_pad.add_theme_constant_override("margin_left", 5)
+		b_pad.add_theme_constant_override("margin_right", 5)
+		b_pad.add_theme_constant_override("margin_top", 1)
+		b_pad.add_theme_constant_override("margin_bottom", 1)
+		badge_pill.add_child(b_pad)
+		var b_lbl := Label.new()
+		b_lbl.text = "Soon"
+		b_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b_lbl.add_theme_font_size_override("font_size", 9)
+		if semi != null:
+			b_lbl.add_theme_font_override("font", semi)
+		b_pad.add_child(b_lbl)
+		top_r.add_child(badge_pill)
+
+		var sub_lbl := Label.new()
+		sub_lbl.text = msub
+		sub_lbl.clip_text = true
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sub_lbl.add_theme_font_size_override("font_size", 11)
+		if reg != null:
+			sub_lbl.add_theme_font_override("font", reg)
+		vb.add_child(sub_lbl)
+
+		_uno_mode_tiles.append({
+			"id": mid,
+			"playable": mplayable,
+			"accent": maccent,
+			"button": btn,
+			"title_lbl": t_lbl,
+			"sub_lbl": sub_lbl,
+			"badge_pill": badge_pill,
+			"badge_lbl": b_lbl,
+		})
+
+
+func _refresh_uno_mode_tiles() -> void:
+	var tt := ThemeManager.get_table_theme()
+	var is_light := bool(tt.get("is_light", false))
+	var surf_elev: Color = tt["surface_elevated"]
+	var surf_sec: Color = tt["surface_secondary"]
+	var surf_neut: Color = tt.get("surface_neutral", surf_sec)
+	var border_std: Color = tt["border"]
+	var theme_acc: Color = tt["accent"]
+	var txt_p: Color = tt["text_primary"]
+	var txt_s: Color = tt["text_secondary"]
+	var txt_m: Color = tt["text_muted"]
+	if _uno_modes_title != null:
+		_uno_modes_title.add_theme_color_override("font_color", txt_p)
+	if _uno_modes_hint != null:
+		_uno_modes_hint.add_theme_color_override("font_color", txt_s)
+	for tile in _uno_mode_tiles:
+		var btn: Button = tile["button"]
+		var m_id := str(tile["id"])
+		var m_play := bool(tile["playable"])
+		var is_sel := m_play and (m_id == _selected_uno_mode)
+		var bg := (surf_elev if is_light else surf_sec).lerp(theme_acc, 0.14) if is_sel else (surf_sec if m_play else Color(surf_sec.r, surf_sec.g, surf_sec.b, 0.62))
+		var b_col := theme_acc if is_sel else border_std
+		ThemeManager.style_button(btn, bg, b_col, txt_p if m_play else txt_m, 16, 2 if is_sel else 1, 4 if is_sel else 0)
+		(tile["title_lbl"] as Label).add_theme_color_override("font_color", txt_p if m_play else txt_s)
+		(tile["sub_lbl"] as Label).add_theme_color_override("font_color", txt_s if m_play else txt_m)
+		var bp: PanelContainer = tile["badge_pill"]
+		bp.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surf_neut, border_std, 999, 1, 0))
+		(tile["badge_lbl"] as Label).add_theme_color_override("font_color", txt_s)
+
+
+func _build_populate_divider_anchor() -> void:
+	pass
 
 
 func _populate_setup_pills() -> void:
@@ -849,9 +1112,10 @@ func _populate_setup_pills() -> void:
 		_deck_buttons[d] = btn
 		_decks_pill_row.add_child(btn)
 
-	for player_n in [2, 3, 4]:
+	_players_pill_row.add_theme_constant_override("separation", 5)
+	for player_n in [2, 3, 4, 5, 6, 7, 8]:
 		var p := int(player_n)
-		var btn := _create_segment_pill(str(p), 40, "check")
+		var btn := _create_segment_pill(str(p), 38, "check")
 		btn.pressed.connect(func() -> void:
 			_selected_player_count = p
 			_play_tap_feedback(8)
@@ -910,14 +1174,16 @@ func _attach_option_contents(btn: Button, label_text: String, font_sz: int, indi
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_theme_constant_override("separation", 5)
+	hb.add_theme_constant_override("separation", 3 if label_text.length() <= 2 else 5)
 	btn.add_child(hb)
 
-	var chk := UiIconScene.new()
-	chk.configure(indicator_kind, Color.WHITE, Vector2(11, 11))
-	chk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	chk.visible = false
-	hb.add_child(chk)
+	if not indicator_kind.is_empty():
+		var chk := UiIconScene.new()
+		chk.configure(indicator_kind, Color.WHITE, Vector2(9, 9) if label_text.length() <= 2 else Vector2(11, 11))
+		chk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chk.visible = false
+		hb.add_child(chk)
+		btn.set_meta("_opt_ind", chk)
 
 	var lbl := Label.new()
 	lbl.text = label_text
@@ -928,7 +1194,6 @@ func _attach_option_contents(btn: Button, label_text: String, font_sz: int, indi
 		lbl.add_theme_font_override("font", semi)
 	hb.add_child(lbl)
 	btn.set_meta("_opt_label", lbl)
-	btn.set_meta("_opt_ind", chk)
 
 
 func _build_customize_options() -> void:
@@ -1109,9 +1374,11 @@ func _make_theme_tile(tt: Dictionary, full_width: bool, semi: Font) -> Dictionar
 		Vector2(28, 38),
 		6.0,
 		tt["card_back_fill"],
-		tt.get("card_back_border", tt["border"]),
-		1.0,
-		Color(0.0, 0.0, 0.0, 0.24)
+		tt.get("card_back_rim", Color("#FFFDF9")),
+		1.5,
+		tt.get("card_back_inner_border", tt["card_back_emblem"]),
+		0.85,
+		Color(0.0, 0.0, 0.0, 0.26)
 	)
 	mini_back.position = Vector2(9.0, 4.0)
 	mini_back.pivot_offset = Vector2(14.0, 19.0)
@@ -1121,7 +1388,7 @@ func _make_theme_tile(tt: Dictionary, full_width: bool, semi: Font) -> Dictionar
 	mini_crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mini_crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	mini_crest.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	mini_crest.self_modulate = tt["card_back_accent"]
+	mini_crest.self_modulate = tt.get("card_back_emblem", tt["card_back_accent"])
 	mini_crest.position = Vector2(8.0, 13.0)
 	mini_crest.size = Vector2(12.0, 12.0)
 	mini_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1134,6 +1401,8 @@ func _make_theme_tile(tt: Dictionary, full_width: bool, semi: Font) -> Dictionar
 		tt["card_bg"],
 		tt.get("card_border", Color(0.102, 0.114, 0.141, 0.16)),
 		0.85,
+		Color.TRANSPARENT,
+		0.0,
 		Color(0.0, 0.0, 0.0, 0.26)
 	)
 	mini_face.position = Vector2(31.0, 3.0)
@@ -1246,7 +1515,7 @@ func _make_theme_tile(tt: Dictionary, full_width: bool, semi: Font) -> Dictionar
 	}
 
 
-func _make_sdf_mini_card(sz: Vector2, rad: float, fill_col: Color, inner_border_col: Color, inner_w: float, sh_col: Color) -> Control:
+func _make_sdf_mini_card(sz: Vector2, rad: float, fill_col: Color, border_col: Color, border_w: float, inner_border_col: Color, inner_w: float, sh_col: Color) -> Control:
 	var holder := Control.new()
 	holder.size = sz
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1261,17 +1530,17 @@ func _make_sdf_mini_card(sz: Vector2, rad: float, fill_col: Color, inner_border_
 	mat.set_shader_parameter("shadow_pad", pad)
 	mat.set_shader_parameter("corner_radius", rad)
 	mat.set_shader_parameter("fill_color", fill_col)
-	mat.set_shader_parameter("border_color", Color.TRANSPARENT)
-	mat.set_shader_parameter("border_width", 0.0)
+	mat.set_shader_parameter("border_color", border_col)
+	mat.set_shader_parameter("border_width", border_w)
 	mat.set_shader_parameter("inner_border_color", inner_border_col)
-	mat.set_shader_parameter("inner_inset", 4.0)
+	mat.set_shader_parameter("inner_inset", 4.5)
 	mat.set_shader_parameter("inner_width", inner_w)
-	mat.set_shader_parameter("rim_alpha", 0.14)
+	mat.set_shader_parameter("rim_alpha", 0.0 if border_w >= 1.2 else 0.14)
 	mat.set_shader_parameter("rim_color", Color.WHITE)
 	mat.set_shader_parameter("shadow_color", sh_col)
 	mat.set_shader_parameter("shadow_size", 3.0)
 	mat.set_shader_parameter("shadow_offset", Vector2(0.0, 1.5))
-	mat.set_shader_parameter("sheen_strength", 0.04)
+	mat.set_shader_parameter("sheen_strength", 0.03)
 	cr.material = mat
 	holder.add_child(cr)
 	return holder
@@ -1363,7 +1632,7 @@ func _apply_theme(animate: bool) -> void:
 	var is_light := bool(tt.get("is_light", false))
 	var icon_accent: Color = primary_btn if is_light else accent
 
-	# Clean edge-to-edge atmospheric gradient — NO stray oval table rail border on HubMain!
+	# Clean edge-to-edge atmospheric gradient across ALL tabs (Bluff & UNO)
 	ThemeManager.apply_table_backdrop(_background, animate, false, Vector2(0.5, 0.2), 0.0, 0.16, false)
 
 	_brand_dot.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(elevated, border_std, 10, 1, 0))
@@ -1404,6 +1673,8 @@ func _apply_theme(animate: bool) -> void:
 	var sec_action_fg: Color = tt.get("lan_online_text", text_col)
 	var sec_action_border := Color.TRANSPARENT if is_light else border_std
 	var sec_action_bw := 0 if is_light else 1
+	ThemeManager.style_button(_sound_btn, surface, border_std, text_col, 999, 1, 4)
+	ThemeManager.style_button(_customize_btn, surface, border_std, text_col, 999, 1, 4)
 	ThemeManager.style_button(_lan_btn, sec_action_bg, sec_action_border, sec_action_fg, 999, sec_action_bw, 6)
 	ThemeManager.style_button(_online_btn, sec_action_bg, sec_action_border, sec_action_fg, 999, sec_action_bw, 6)
 	ThemeManager.style_button(_bots_btn, primary_btn, Color.TRANSPARENT, primary_fg, 999, 0, 12)
@@ -1445,6 +1716,7 @@ func _apply_theme(animate: bool) -> void:
 
 	_refresh_game_tabs_style()
 	_refresh_setup_pills()
+	_refresh_uno_mode_tiles()
 	_refresh_customize_highlights()
 	_refresh_customize_toggles_style()
 	_refresh_custom_modal_style()
@@ -1540,9 +1812,84 @@ func _refresh_selected_game() -> void:
 	var game := GameRegistry.get_game(_selected_game_id)
 	if game.is_empty():
 		return
+	var is_uno := (_selected_game_id == "uno")
 	_selected_game_title.text = str(game.get("title", "Bluff"))
-	_selected_game_desc.text = "Play face-down claims, catch lies, empty your hand."
-	_refresh_game_tabs_style()
+	if is_uno:
+		var is_mercy := (_selected_uno_mode == "uno_no_mercy")
+		var is_flip := (_selected_uno_mode == "uno_flip")
+		var is_liars := (_selected_uno_mode == "uno_liars" or _selected_uno_mode == "liars_uno")
+		if is_liars:
+			_selected_game_desc.text = "Bluff face-down claims, catch lies — LIAR'S WILD always passes!"
+			_hero_summary_label.text = "Liar's UNO  ·  112 Cards  ·  4 Players"
+		elif is_flip:
+			_selected_game_desc.text = "Double-sided Light & Dark decks — FLIP transforms every hand!"
+			_hero_summary_label.text = "UNO Flip  ·  112 Cards  ·  4 Players"
+		elif is_mercy:
+			_selected_game_desc.text = "Stacking penalties, 25-card Mercy KO & 7-swaps."
+			_hero_summary_label.text = "UNO No Mercy  ·  168 Cards  ·  4 Players"
+		else:
+			_selected_game_desc.text = "Match colors & numbers fast — shout UNO! at 1 card."
+			_hero_summary_label.text = "UNO Classic  ·  108 Cards  ·  4 Players"
+
+		var hero_cards_data := []
+		if is_liars:
+			hero_cards_data = [
+				[UnoCardData.CardColor.RED, UnoCardData.CardValue.SEVEN, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.WILD, UnoCardData.CardValue.WILD_DRAW_FOUR, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.WILD, UnoCardData.CardValue.LIARS_WILD, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.BLUE, UnoCardData.CardValue.REVERSE, UnoCardData.DeckSide.LIGHT],
+			]
+		elif is_flip:
+			hero_cards_data = [
+				[UnoCardData.CardColor.RED, UnoCardData.CardValue.FLIP, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.YELLOW, UnoCardData.CardValue.DRAW_ONE, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.TEAL, UnoCardData.CardValue.DRAW_FIVE, UnoCardData.DeckSide.DARK],
+				[UnoCardData.CardColor.WILD, UnoCardData.CardValue.WILD_DRAW_COLOR, UnoCardData.DeckSide.DARK],
+			]
+		elif is_mercy:
+			hero_cards_data = [
+				[UnoCardData.CardColor.RED, UnoCardData.CardValue.DRAW_FOUR, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.WILD, UnoCardData.CardValue.WILD_COLOR_ROULETTE, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.GREEN, UnoCardData.CardValue.SKIP_EVERYONE, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.WILD, UnoCardData.CardValue.WILD_DRAW_TEN, UnoCardData.DeckSide.LIGHT],
+			]
+		else:
+			hero_cards_data = [
+				[UnoCardData.CardColor.RED, UnoCardData.CardValue.SEVEN, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.YELLOW, UnoCardData.CardValue.DRAW_TWO, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.GREEN, UnoCardData.CardValue.REVERSE, UnoCardData.DeckSide.LIGHT],
+				[UnoCardData.CardColor.WILD, UnoCardData.CardValue.WILD, UnoCardData.DeckSide.LIGHT],
+			]
+		for k in range(mini(_uno_hero_cards.size(), hero_cards_data.size())):
+			var triple: Array = hero_cards_data[k]
+			_uno_hero_cards[k].set_card_data(2001 + k, int(triple[0]), int(triple[1]), int(triple[2]))
+	else:
+		_selected_game_desc.text = "Play face-down claims, catch lies, empty your hand."
+
+	for cv in _hero_cards:
+		cv.visible = not is_uno
+	for ucv in _uno_hero_cards:
+		ucv.visible = is_uno
+
+	var max_p := GameRegistryScript.get_mode_max_players(_selected_game_id, _selected_uno_mode)
+	_selected_player_count = clampi(_selected_player_count, 2, max_p)
+
+	if _rules_section != null:
+		_rules_section.visible = not is_uno
+	if _decks_row != null:
+		_decks_row.visible = not is_uno
+	if _players_row != null:
+		_players_row.visible = true
+	if _uno_modes_container != null:
+		_uno_modes_container.visible = is_uno
+	if _online_btn != null:
+		_online_btn.visible = not is_uno
+
+	for p in _player_buttons.keys():
+		(_player_buttons[p] as Button).visible = (int(p) <= max_p)
+
+	_apply_theme(true)
+	_layout_hero_cards()
 
 
 func _refresh_setup_pills() -> void:
@@ -1567,12 +1914,25 @@ func _refresh_setup_pills() -> void:
 		var btn: Button = _deck_buttons[d]
 		_style_option_pill(btn, int(d) == _selected_deck_count, tt)
 
+	var max_p := GameRegistryScript.get_mode_max_players(_selected_game_id, _selected_uno_mode)
+	_selected_player_count = clampi(_selected_player_count, 2, max_p)
 	for p in _player_buttons.keys():
 		var btn: Button = _player_buttons[p]
+		btn.visible = (int(p) <= max_p)
 		_style_option_pill(btn, int(p) == _selected_player_count, tt)
 
 	var deck_word := "1 Deck" if _selected_deck_count == 1 else "%d Decks" % _selected_deck_count
-	_hero_summary_label.text = "%s  ·  %s  ·  %d Players" % [preset_name, deck_word, _selected_player_count]
+	if _selected_game_id == "uno":
+		if _selected_uno_mode == "uno_liars" or _selected_uno_mode == "liars_uno":
+			_hero_summary_label.text = "Liar's UNO  ·  112 Cards  ·  %d Players" % _selected_player_count
+		elif _selected_uno_mode == "uno_flip":
+			_hero_summary_label.text = "UNO Flip  ·  112 Cards  ·  %d Players" % _selected_player_count
+		elif _selected_uno_mode == "uno_no_mercy":
+			_hero_summary_label.text = "UNO No Mercy  ·  168 Cards  ·  %d Players" % _selected_player_count
+		else:
+			_hero_summary_label.text = "UNO Classic  ·  108 Cards  ·  %d Players" % _selected_player_count
+	else:
+		_hero_summary_label.text = "%s  ·  %s  ·  %d Players" % [preset_name, deck_word, _selected_player_count]
 
 
 func _refresh_custom_modal_style() -> void:
@@ -1922,10 +2282,18 @@ func _on_game_tile_pressed(gid: String, playable: bool, title_str: String) -> vo
 
 
 func _build_match_payload() -> Dictionary:
+	var max_p := GameRegistryScript.get_mode_max_players(_selected_game_id, _selected_uno_mode)
+	var eff_players := clampi(_selected_player_count, 2, max_p)
+	if _selected_game_id == "uno":
+		return {
+			"game_id": "uno",
+			"uno_mode": _selected_uno_mode,
+			"player_count": eff_players,
+		}
 	return {
 		"rule_preset": _selected_rule_preset,
 		"deck_count": _selected_deck_count,
-		"player_count": _selected_player_count,
+		"player_count": eff_players,
 		"custom_caller_mode": _custom_caller_mode,
 		"custom_allow_pass": _custom_allow_pass,
 		"custom_max_cards": _custom_max_cards,
@@ -1935,7 +2303,9 @@ func _build_match_payload() -> Dictionary:
 
 func _on_play_bots_pressed() -> void:
 	_play_tap_feedback(12)
-	var bot_count := clampi(_selected_player_count - 1, 1, 3)
+	var max_p := GameRegistryScript.get_mode_max_players(_selected_game_id, _selected_uno_mode)
+	var eff_players := clampi(_selected_player_count, 2, max_p)
+	var bot_count := clampi(eff_players - 1, 1, 7)
 	NetworkManager.configure_offline_bots(bot_count)
 	var res := NetworkManager.request_match_start(_selected_game_id, _build_match_payload())
 	if res.get("ok", false):
@@ -1944,17 +2314,20 @@ func _on_play_bots_pressed() -> void:
 			ViewportManager.apply_orientation_for_game(_selected_game_id)
 			get_tree().change_scene_to_file(scene_path)
 			return
-	_show_toast(str(res.get("error", "Unable to start Bluff match.")), true)
+	_show_toast(str(res.get("error", "Unable to start match.")), true)
 
 
 func _on_lan_pressed() -> void:
 	_play_tap_feedback(10)
 	NetworkManager.configure_offline_bots(0)
+	var max_p := GameRegistryScript.get_mode_max_players(_selected_game_id, _selected_uno_mode)
+	var eff_players := clampi(_selected_player_count, 2, max_p)
 	NetworkManager.apply_hub_preferences({
 		"game_id": _selected_game_id,
+		"uno_mode": _selected_uno_mode,
 		"rule_preset": _selected_rule_preset,
 		"deck_count": _selected_deck_count,
-		"target_players": _selected_player_count,
+		"target_players": eff_players,
 		"fill_with_bots": true,
 		"custom_caller_mode": _custom_caller_mode,
 		"custom_allow_pass": _custom_allow_pass,
@@ -1972,7 +2345,8 @@ func _on_online_pressed() -> void:
 
 func _show_toast(msg: String, is_alert: bool) -> void:
 	var kind := "danger" if is_alert else "info"
-	if msg.to_lower().contains("coming soon") or msg.to_lower().contains("arrive soon"):
+	var lower := msg.to_lower()
+	if lower.contains("coming soon") or lower.contains("arrive soon") or lower.contains("coming in next update"):
 		kind = "cyan"
 	if _floating_toast_pill != null:
 		_floating_toast_pill.show_toast(msg, kind, 2.3)

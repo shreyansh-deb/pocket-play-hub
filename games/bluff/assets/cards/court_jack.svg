@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="112" viewBox="0 0 80 112" fill="none">
+  <!-- Restrained Minimalist Luxury Court: JACK (clean hairline frame, smooth heraldic shield, bold serif J) -->
+  <rect x="4" y="4" width="72" height="104" rx="4" stroke="#14161A" stroke-opacity="0.14" stroke-width="1.0"/>
+  <!-- Smooth solid-fill heraldic shield crest (zero jagged zigzags) -->
+  <g fill="#14161A">
+    <circle cx="40" cy="18.5" r="2.1"/>
+    <path d="M27.5 23.5 H52.5 V32.0 C52.5 39.8 46.8 45.2 40 48.2 C33.2 45.2 27.5 39.8 27.5 32.0 Z"/>
+  </g>
+  <line x1="33" y1="30" x2="47" y2="30" stroke="#FFFDF9" stroke-width="1.2" stroke-linecap="round" stroke-opacity="0.65"/>
+  <!-- Delicate neutral divider -->
+  <line x1="20" y1="54.5" x2="60" y2="54.5" stroke="#14161A" stroke-opacity="0.14" stroke-width="0.9"/>
+  <!-- Single bold classic serif monogram: J -->
+  <path d="M36 62.5 H50 V65.5 H45.2 V82.2 C45.2 88.2 41.2 92.0 35.6 92.0 C31.4 92.0 28.8 89.6 28.8 86.2 C28.8 84.0 30.4 82.4 32.4 82.4 C34.3 82.4 35.6 83.8 35.6 85.6 C35.6 87.0 34.8 87.8 34.2 88.2 C34.8 88.6 35.6 88.8 36.4 88.8 C38.8 88.8 40.4 86.8 40.4 82.2 V65.5 H36 Z" fill="#14161A"/>
+</svg>

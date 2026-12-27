@@ -14,7 +14,10 @@ build/
 *.jks
 *.idsig
 
-# Local / OS scratch files
+# Local / OS scratch files & debug captures
 *.tmp
+*.log
 .DS_Store
 Thumbs.db
+tmp_*.png
+shot*.png

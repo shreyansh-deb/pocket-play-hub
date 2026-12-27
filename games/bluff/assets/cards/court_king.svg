@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="112" viewBox="0 0 80 112" fill="none">
+  <!-- Restrained Minimalist Luxury Court: KING (clean hairline frame, smooth arched royal crown, bold serif K) -->
+  <rect x="4" y="4" width="72" height="104" rx="4" stroke="#14161A" stroke-opacity="0.14" stroke-width="1.0"/>
+  <!-- Smooth solid-fill classic royal crown with soft curved arches & pearls (zero zigzags) -->
+  <g fill="#14161A">
+    <circle cx="26.5" cy="24.2" r="2.2"/>
+    <circle cx="40.0" cy="18.2" r="2.5"/>
+    <circle cx="53.5" cy="24.2" r="2.2"/>
+    <path d="M25.5 39.5 C24.5 33.5 25.0 28.5 26.8 27.5 C29.8 29.8 32.8 33.2 34.8 33.2 C36.8 33.2 38.2 27.0 40.0 22.0 C41.8 27.0 43.2 33.2 45.2 33.2 C47.2 33.2 50.2 29.8 53.2 27.5 C55.0 28.5 55.5 33.5 54.5 39.5 Z"/>
+    <rect x="26.0" y="41.5" width="28.0" height="4.4" rx="2.2"/>
+  </g>
+  <!-- Delicate neutral divider -->
+  <line x1="20" y1="54.5" x2="60" y2="54.5" stroke="#14161A" stroke-opacity="0.14" stroke-width="0.9"/>
+  <!-- Single bold classic serif monogram: K -->
+  <path d="M27.5 62.5 H37.0 V65.2 H34.6 V74.5 L45.0 65.2 H42.8 V62.5 H52.8 V65.2 H49.6 L40.2 73.6 L50.8 87.8 H53.6 V90.5 H42.5 V87.8 H44.6 L36.6 77.0 L34.6 78.8 V87.8 H37.0 V90.5 H27.5 V87.8 H29.8 V65.2 H27.5 Z" fill="#14161A"/>
+</svg>

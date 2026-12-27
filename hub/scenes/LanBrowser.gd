@@ -4,6 +4,7 @@ extends Control
 ## live UDP discovery, validated Join by IP, and keyboard-safe ScrollContainer.
 
 const LanDiscoveryScript := preload("res://hub/network/LanDiscovery.gd")
+const GameRegistryScript := preload("res://hub/autoload/GameRegistry.gd")
 const UiIconScene := preload("res://hub/ui/UiIcon.gd")
 const ToastBannerScene := preload("res://hub/ui/ToastBanner.gd")
 const QrCodeGeneratorScript := preload("res://hub/ui/QrCodeGenerator.gd")
@@ -631,7 +632,8 @@ func _on_host_pressed() -> void:
 	if disc != null:
 		disc.stop_listening()
 
-	var target_players := clampi(int(NetworkManager.room_config.get("target_players", 4)), 2, 4)
+	var max_mode_p := GameRegistryScript.get_mode_max_players(str(NetworkManager.room_config.get("game_id", "bluff")), str(NetworkManager.room_config.get("uno_mode", "uno_classic")))
+	var target_players := clampi(int(NetworkManager.room_config.get("target_players", 4)), 2, max_mode_p)
 	var err := NetworkManager.host_lan_room(_room_name_input.text, 7777, target_players)
 	if err != OK:
 		_status_label.text = NetworkManager.last_status_message

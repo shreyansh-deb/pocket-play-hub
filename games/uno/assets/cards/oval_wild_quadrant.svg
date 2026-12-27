@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="112" viewBox="0 0 80 112" fill="none">
+  <ellipse cx="42" cy="58" rx="28" ry="44" transform="rotate(28 42 58)" fill="#141416"/>
+  <clipPath id="mattel_wild_oval">
+    <ellipse cx="40" cy="56" rx="27" ry="43" transform="rotate(28 40 56)"/>
+  </clipPath>
+  <g clip-path="url(#mattel_wild_oval)">
+    <g transform="rotate(28 40 56)">
+      <rect x="-10" y="-10" width="50" height="66" fill="#D72600"/>
+      <rect x="40" y="-10" width="50" height="66" fill="#0956BF"/>
+      <rect x="-10" y="56" width="50" height="66" fill="#ECD407"/>
+      <rect x="40" y="56" width="50" height="66" fill="#379711"/>
+      <line x1="40" y1="0" x2="40" y2="112" stroke="#141416" stroke-width="1.6"/>
+      <line x1="0" y1="56" x2="80" y2="56" stroke="#141416" stroke-width="1.6"/>
+    </g>
+  </g>
+  <ellipse cx="40" cy="56" rx="27.5" ry="43.5" transform="rotate(28 40 56)" stroke="#FFFDF9" stroke-width="3.0"/>
+</svg>

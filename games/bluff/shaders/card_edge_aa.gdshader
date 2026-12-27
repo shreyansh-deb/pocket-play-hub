@@ -1,92 +1,99 @@
 shader_type canvas_item;
 
-// Native-resolution SDF rounded-rectangle card silhouette shader.
-// Uses GPU fwidth() smoothstep AA so tilted/rotated cards stay razor-sharp at 1200x2670.
-// Shared across all cards in the same visual state for batched mobile rendering.
+// Unified physical cardstock SDF shader for Bluff Poker cards & official Mattel UNO cards.
+// Computes derivative-based (fwidth) anti-aliased 5:7 corners, air-cushion linen weave,
+// 1px top-left specular bevel + 1.5px bottom-right cut-edge thickness, satin laminate sheen,
+// and dual-layer grounded contact + cast drop shadow inside shadow_pad.
+
 uniform vec2 rect_size = vec2(68.0, 96.0);
-uniform float shadow_pad = 8.0;
-uniform float corner_radius = 13.0;
-uniform vec4 fill_color : source_color = vec4(0.875, 0.827, 0.765, 1.0);
-uniform vec4 border_color : source_color = vec4(0.0, 0.0, 0.0, 0.0);
-uniform float border_width = 0.0;
+uniform float shadow_pad = 15.0;
+uniform float corner_radius = 6.0;
+uniform vec4 fill_color : source_color = vec4(1.0, 0.992, 0.976, 1.0);
+uniform vec4 border_color : source_color = vec4(0.84, 0.80, 0.75, 1.0);
+uniform float border_width = 1.0;
 uniform vec4 inner_border_color : source_color = vec4(0.0, 0.0, 0.0, 0.0);
-uniform float inner_inset = 7.0;
+uniform float inner_inset = 6.0;
 uniform float inner_width = 1.0;
 uniform float rim_alpha : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 rim_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform vec4 shadow_color : source_color = vec4(0.0, 0.0, 0.0, 0.24);
+uniform vec4 shadow_color : source_color = vec4(0.0, 0.0, 0.0, 0.28);
 uniform float shadow_size = 5.0;
 uniform vec2 shadow_offset = vec2(0.0, 2.0);
-uniform float sheen_strength : hint_range(0.0, 0.2) = 0.0;
+uniform float sheen_strength : hint_range(0.0, 0.2) = 0.025;
+uniform float linen_strength : hint_range(0.0, 0.08) = 0.025;
+uniform float bevel_strength : hint_range(0.0, 0.5) = 0.22;
+uniform float disabled_amount : hint_range(0.0, 1.0) = 0.0;
 
-float sd_rounded_box(vec2 p, vec2 b, float r) {
+float sd_round_box(vec2 p, vec2 b, float r) {
 	vec2 q = abs(p) - b + vec2(r);
-	return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float hash12(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
 void fragment() {
 	vec2 total_sz = rect_size + vec2(shadow_pad * 2.0);
-	vec2 p = (UV - vec2(0.5)) * total_sz;
-	vec2 half_b = max(rect_size * 0.5, vec2(2.0));
+	vec2 p = UV * total_sz - vec2(shadow_pad) - rect_size * 0.5;
+	vec2 half_b = rect_size * 0.5;
 	float r = clamp(corner_radius, 0.0, min(half_b.x, half_b.y));
 
-	float d = sd_rounded_box(p, half_b, r);
-	float aa = max(fwidth(d) * 0.85, 0.32);
+	float d = sd_round_box(p, half_b, r);
+	float aa = max(fwidth(d), 0.55);
+	float card_mask = 1.0 - smoothstep(-aa, aa, d);
 
-	// Soft grounded SDF drop shadow
-	float sh_a = 0.0;
-	if (shadow_size > 0.05 && shadow_color.a > 0.001) {
-		float d_sh = sd_rounded_box(p - shadow_offset, half_b, r);
-		float sh_soft = 1.0 - smoothstep(-0.5, shadow_size, d_sh);
-		sh_a = sh_soft * sh_soft * shadow_color.a;
+	// Dual-layer shadow: tight ambient contact shadow + directional cast shadow
+	float d_contact = sd_round_box(p - vec2(0.0, 1.0), half_b, r);
+	float contact_sh = (1.0 - smoothstep(-aa, max(2.4, shadow_size * 0.45), d_contact)) * shadow_color.a * 0.62;
+	float d_cast = sd_round_box(p - shadow_offset, half_b, r);
+	float cast_sh = (1.0 - smoothstep(-aa, max(shadow_size, 1.6), d_cast)) * shadow_color.a;
+	float sh_alpha = clamp(max(contact_sh, cast_sh), 0.0, 0.85) * (1.0 - card_mask);
+
+	// Air-cushion linen cardstock grain locked to card-local coordinates
+	float wx = sin(p.x * 2.35 + sin(p.y * 0.65) * 0.45);
+	float wy = sin(p.y * 2.35 + sin(p.x * 0.65) * 0.45);
+	float weave = (wx * wy) * 0.5;
+	float jitter = (hash12(floor(p * 1.4)) - 0.5) * 0.35;
+	float grain = (weave + jitter) * linen_strength;
+
+	vec2 uv_card = clamp((p + half_b) / max(rect_size, vec2(1.0)), 0.0, 1.0);
+	float diag = clamp(1.0 - abs((uv_card.x * 0.66 + uv_card.y * 0.52) - 0.46) * 1.5, 0.0, 1.0);
+	vec3 card_rgb = fill_color.rgb + vec3(grain + diag * sheen_strength);
+
+	// Concentric print border (handles 1px cardstock edge OR 6.5% Mattel #FFFDF9 border)
+	if (border_width > 0.01 && border_color.a > 0.01) {
+		float inner_d = d + border_width;
+		float border_m = smoothstep(-aa, aa, inner_d);
+		vec3 border_rgb = border_color.rgb + vec3(grain * 0.25 + diag * sheen_strength * 0.5);
+		card_rgb = mix(card_rgb, border_rgb, border_m * border_color.a);
 	}
 
-	// Main card body fill
-	float fill_mask = 1.0 - smoothstep(-aa, aa, d);
-	vec3 body_rgb = fill_color.rgb;
-
-	// Subtle diagonal satin sheen over card surface
-	if (sheen_strength > 0.001) {
-		vec2 card_uv = (p + half_b) / max(rect_size, vec2(1.0));
-		float top_satin = pow(clamp(1.0 - card_uv.y * 1.45, 0.0, 1.0), 1.6) * 0.65;
-		float diag = card_uv.x * 0.68 + card_uv.y * 0.52;
-		float band = exp(-pow((diag - 0.38) / 0.28, 2.0)) * 0.55;
-		body_rgb = mix(body_rgb, vec3(1.0), clamp((top_satin + band) * sheen_strength, 0.0, 0.16));
+	// Optional inner hairline / filigree frame
+	if (inner_border_color.a > 0.01 && inner_width > 0.01) {
+		vec2 ib = max(half_b - vec2(inner_inset), vec2(2.0));
+		float ir = max(r - inner_inset * 0.7, 1.5);
+		float id = abs(sd_round_box(p, ib, ir));
+		float inner_m = 1.0 - smoothstep(inner_width * 0.5 - aa, inner_width * 0.5 + aa, id);
+		card_rgb = mix(card_rgb, inner_border_color.rgb, inner_m * inner_border_color.a);
 	}
 
-	// Crisp AA card-back inner decorative frame (zero StyleBox aliasing when rotated)
-	if (inner_border_color.a > 0.001 && inner_width > 0.05) {
-		vec2 inner_b = max(half_b - vec2(inner_inset), vec2(2.0));
-		float inner_r = max(2.0, r - inner_inset * 0.65);
-		float d_in = sd_rounded_box(p, inner_b, inner_r);
-		float in_outer = 1.0 - smoothstep(-aa, aa, d_in);
-		float in_inner = 1.0 - smoothstep(-aa, aa, d_in + inner_width);
-		float in_fill = 1.0 - smoothstep(-aa, aa, d_in);
-		float in_stroke = clamp(in_outer - in_inner, 0.0, 1.0);
-		body_rgb = mix(body_rgb, inner_border_color.rgb, in_fill * inner_border_color.a * 0.20);
-		body_rgb = mix(body_rgb, inner_border_color.rgb, in_stroke * inner_border_color.a);
+	// 1px top-left specular highlight + 1.5px bottom-right cut-edge bevel
+	if (bevel_strength > 0.001) {
+		float edge_rim = smoothstep(-1.6 - aa, -0.05, d);
+		float tl_w = clamp((1.0 - uv_card.x) * 0.65 + (1.0 - uv_card.y) * 0.85, 0.0, 1.0);
+		float br_w = clamp(uv_card.x * 0.65 + uv_card.y * 0.85, 0.0, 1.0);
+		card_rgb = mix(card_rgb, vec3(1.0, 0.996, 0.98), edge_rim * tl_w * bevel_strength * 0.65);
+		card_rgb *= 1.0 - edge_rim * br_w * (bevel_strength * 0.34);
 	}
 
-	// Crisp AA outer border (used for selected / lying / subtle contrast edges)
-	if (border_color.a > 0.001 && border_width > 0.05) {
-		float inner_mask = 1.0 - smoothstep(-aa, aa, d + border_width);
-		float stroke = clamp(fill_mask - inner_mask, 0.0, 1.0);
-		body_rgb = mix(body_rgb, border_color.rgb, stroke * border_color.a);
+	// Top edge selection / focus rim highlight
+	if (rim_alpha > 0.005) {
+		float rim_band = smoothstep(-1.5 - aa, 0.0, d) * smoothstep(0.38, 0.0, uv_card.y);
+		card_rgb = mix(card_rgb, rim_color.rgb, rim_band * rim_alpha);
 	}
 
-	// Luminous vertical specular top rim highlight (selected / hero cards)
-	if (rim_alpha > 0.001) {
-		float rim_in = 1.0 - smoothstep(-aa, aa, d + 1.2);
-		float rim_stroke = clamp(fill_mask - rim_in, 0.0, 1.0);
-		float v_grad = smoothstep(0.55, -0.50, p.y / max(half_b.y, 1.0));
-		body_rgb = mix(body_rgb, rim_color.rgb, rim_stroke * rim_alpha * v_grad);
-	}
-
-	// Premultiplied-safe composite: shadow underneath AA card body
-	float body_a = fill_mask * fill_color.a;
-	float out_a = body_a + sh_a * (1.0 - body_a);
-	vec3 out_rgb = out_a > 0.0001
-		? (body_rgb * body_a + shadow_color.rgb * sh_a * (1.0 - body_a)) / out_a
-		: vec3(0.0);
+	vec3 out_rgb = mix(shadow_color.rgb, clamp(card_rgb, 0.0, 1.0), card_mask);
+	float out_a = clamp(card_mask * fill_color.a + sh_alpha, 0.0, 1.0);
 	COLOR = vec4(out_rgb, out_a);
 }

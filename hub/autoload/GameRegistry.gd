@@ -25,12 +25,33 @@ func _register_default_cartridges() -> void:
 		"title": "Bluff",
 		"tagline": "Classic social deception card game — Indian Free-Rank, Sequential A-K, or Custom rules.",
 		"min_players": 2,
-		"max_players": 4,
+		"max_players": 6,
 		"entry_scene": "res://games/bluff/scenes/BluffTable.tscn",
-		"badge": "2–4 Players • Card",
+		"badge": "2–6 Players • Card",
 		"is_playable_phase": true,
 		"preferred_orientation": DisplayServer.SCREEN_SENSOR_PORTRAIT,
 	})
+	register_game({
+		"id": "uno",
+		"title": "UNO",
+		"tagline": "All 4 UNO modes playable — Classic, No Mercy, Flip & Liar's UNO.",
+		"min_players": 2,
+		"max_players": 8,
+		"entry_scene": "res://games/uno/scenes/UnoTable.tscn",
+		"badge": "2–8 Players • Card",
+		"is_playable_phase": true,
+		"preferred_orientation": DisplayServer.SCREEN_SENSOR_PORTRAIT,
+	})
+
+
+static func get_mode_max_players(game_id: String, uno_mode: String = "") -> int:
+	if game_id == "bluff":
+		return 6
+	if game_id == "uno":
+		if uno_mode == "uno_no_mercy" or uno_mode == "uno_liars" or uno_mode == "liars_uno":
+			return 6
+		return 8
+	return 4
 
 
 func register_game(meta: Dictionary) -> void:

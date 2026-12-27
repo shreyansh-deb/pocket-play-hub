@@ -4,13 +4,14 @@ extends Control
 ## prominent Host IP/Copy/QR card, avatar player seat cards, synced Match Settings, and Start/Ready bar.
 
 const BluffConfigScript := preload("res://games/bluff/core/BluffConfig.gd")
+const GameRegistryScript := preload("res://hub/autoload/GameRegistry.gd")
 const LanDiscoveryScript := preload("res://hub/network/LanDiscovery.gd")
 const UiIconScene := preload("res://hub/ui/UiIcon.gd")
 const ToastBannerScene := preload("res://hub/ui/ToastBanner.gd")
 const QrCodeGeneratorScript := preload("res://hub/ui/QrCodeGenerator.gd")
 const ToggleSwitchScene := preload("res://hub/ui/ToggleSwitch.gd")
 
-const BOT_SLOT_NAMES := ["Nova", "Raze", "Koi"]
+const BOT_SLOT_NAMES := ["Nova", "Raze", "Koi", "Vex", "Juno", "Zed", "Mira"]
 
 @onready var _bg_rect: ColorRect = $Background
 @onready var _safe_margin: MarginContainer = $SafeMargin
@@ -263,18 +264,18 @@ func _build_ui() -> void:
 	deck_row.add_child(_deck_plus_btn)
 
 	var target_row := HBoxContainer.new()
-	target_row.add_theme_constant_override("separation", 10)
+	target_row.add_theme_constant_override("separation", 4)
 	s_vb.add_child(target_row)
 	_target_label = _make_label("Players", 13, semi)
-	_target_label.custom_minimum_size = Vector2(64, 0)
+	_target_label.custom_minimum_size = Vector2(54, 0)
 	_target_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	target_row.add_child(_target_label)
-	for cnt in [2, 3, 4]:
+	for cnt in [2, 3, 4, 5, 6, 7, 8]:
 		var btn := Button.new()
 		btn.text = str(cnt)
-		btn.custom_minimum_size = Vector2(0, 40)
+		btn.custom_minimum_size = Vector2(0, 38)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 14)
+		btn.add_theme_font_size_override("font_size", 13)
 		if semi != null:
 			btn.add_theme_font_override("font", semi)
 		Motion.attach_button_feedback(btn, 8)
@@ -553,6 +554,11 @@ func _connect_signals() -> void:
 	_preset_option.item_selected.connect(func(index: int) -> void:
 		if _syncing_ui or not NetworkManager.is_host:
 			return
+		var gid := str(NetworkManager.room_config.get("game_id", "bluff"))
+		if gid == "uno":
+			var u_mode := str(_preset_option.get_item_metadata(index))
+			NetworkManager.update_room_config({"uno_mode": u_mode})
+			return
 		var preset := _preset_option.get_item_id(index)
 		NetworkManager.update_room_config({"rule_preset": preset})
 	)
@@ -618,16 +624,35 @@ func _refresh_lobby() -> void:
 
 	_syncing_ui = true
 	var game_id := str(rc.get("game_id", "bluff"))
+	var is_uno := (game_id == "uno")
 	for i in range(_game_option.item_count):
 		if str(_game_option.get_item_metadata(i)) == game_id:
 			_game_option.select(i)
 			break
 
-	var preset := int(rc.get("rule_preset", 0))
-	for i in range(_preset_option.item_count):
-		if _preset_option.get_item_id(i) == preset:
-			_preset_option.select(i)
-			break
+	_preset_option.clear()
+	if is_uno:
+		_preset_label.text = "UNO mode"
+		_preset_option.add_item("UNO Classic (108)", 0)
+		_preset_option.set_item_metadata(0, "uno_classic")
+		_preset_option.add_item("UNO No Mercy (168)", 1)
+		_preset_option.set_item_metadata(1, "uno_no_mercy")
+		_preset_option.add_item("UNO Flip (112)", 2)
+		_preset_option.set_item_metadata(2, "uno_flip")
+		_preset_option.add_item("Liar's UNO (112)", 3)
+		_preset_option.set_item_metadata(3, "uno_liars")
+		var umode := str(rc.get("uno_mode", "uno_classic"))
+		_preset_option.select(1 if umode == "uno_no_mercy" else (2 if umode == "uno_flip" else (3 if (umode == "uno_liars" or umode == "liars_uno") else 0)))
+	else:
+		_preset_label.text = "Rules"
+		_preset_option.add_item("Indian Free-Rank", BluffConfigScript.RulePreset.INDIAN_FREE_RANK)
+		_preset_option.add_item("Sequential A-to-K", BluffConfigScript.RulePreset.SEQUENTIAL_A_TO_K)
+		_preset_option.add_item("Custom", BluffConfigScript.RulePreset.CUSTOM)
+		var preset := int(rc.get("rule_preset", 0))
+		for i in range(_preset_option.item_count):
+			if _preset_option.get_item_id(i) == preset:
+				_preset_option.select(i)
+				break
 
 	var decks := clampi(int(rc.get("deck_count", 1)), 1, 4)
 	_deck_value_label.text = "%d %s" % [decks, "Deck" if decks == 1 else "Decks"]
@@ -639,10 +664,21 @@ func _refresh_lobby() -> void:
 	_deck_minus_btn.disabled = (not is_host) or (decks <= 1)
 	_deck_plus_btn.disabled = (not is_host) or (decks >= 4)
 	_fill_bots_switch.disabled = not is_host
+	var max_mode_p := GameRegistryScript.get_mode_max_players(game_id, str(rc.get("uno_mode", "uno_classic")))
 	for cnt in _target_buttons.keys():
-		(_target_buttons[cnt] as Button).disabled = not is_host
+		var b := _target_buttons[cnt] as Button
+		b.visible = int(cnt) <= max_mode_p
+		b.disabled = not is_host
 
-	_settings_hint.text = "You are Host — changes sync live to all players." if is_host else "Read-only — Host controls match settings."
+	if _deck_minus_btn.get_parent() is Control:
+		(_deck_minus_btn.get_parent() as Control).visible = not is_uno
+
+	if is_uno:
+		var um := str(rc.get("uno_mode", "uno_classic"))
+		var m_title := "UNO No Mercy (168 cards)" if um == "uno_no_mercy" else ("UNO Flip (112 cards)" if um == "uno_flip" else ("Liar's UNO (112 cards)" if (um == "uno_liars" or um == "liars_uno") else "UNO Classic (108 cards)"))
+		_settings_hint.text = ("%s — Host edits settings live." % m_title) if is_host else ("%s — Host controls match settings." % m_title)
+	else:
+		_settings_hint.text = "You are Host — changes sync live to all players." if is_host else "Read-only — Host controls match settings."
 
 	_ready_btn.visible = not is_host
 	_start_btn.visible = is_host
@@ -690,8 +726,9 @@ func _rebuild_players_list() -> void:
 		seat_idx += 1
 
 	var rc := NetworkManager.room_config
+	var max_mode_p := GameRegistryScript.get_mode_max_players(str(rc.get("game_id", "bluff")), str(rc.get("uno_mode", "uno_classic")))
 	if bool(rc.get("fill_with_bots", true)):
-		var target := clampi(int(rc.get("target_players", 4)), 2, 4)
+		var target := clampi(int(rc.get("target_players", 4)), 2, max_mode_p)
 		var bot_slots := maxi(0, target - pids.size())
 		for b in range(bot_slots):
 			_add_player_row(BOT_SLOT_NAMES[b % BOT_SLOT_NAMES.size()], "AI Fill", tt["text_secondary"], tt["surface_secondary"], tt["text_primary"], tt)
@@ -824,7 +861,8 @@ func _apply_theme(animate: bool = false) -> void:
 		6 if is_ready else 0
 	)
 
-	var target_players := clampi(int(NetworkManager.room_config.get("target_players", 4)), 2, 4)
+	var max_mode_p := GameRegistryScript.get_mode_max_players(str(NetworkManager.room_config.get("game_id", "bluff")), str(NetworkManager.room_config.get("uno_mode", "uno_classic")))
+	var target_players := clampi(int(NetworkManager.room_config.get("target_players", 4)), 2, max_mode_p)
 	for cnt in _target_buttons.keys():
 		var btn: Button = _target_buttons[cnt]
 		var is_sel: bool = (int(cnt) == target_players)

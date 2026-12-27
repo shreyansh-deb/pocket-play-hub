@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <!-- Classic Mattel UNO curvy '9': exact 180-deg rotational symmetry matching num_six.svg bounds (y=10..50) -->
+  <g transform="rotate(180 31.6 30.0)">
+    <path fill-rule="evenodd" d="M42.8 14.0 C37.2 8.8 25.8 9.2 20.2 17.6 C16.0 24.0 16.2 31.2 17.0 37.2 C17.6 45.4 23.8 50.0 32.0 50.0 C40.4 50.0 46.2 44.8 46.2 37.2 C46.2 29.6 40.4 24.4 32.4 24.4 C28.6 24.4 25.6 25.6 23.6 27.4 C24.6 21.6 28.6 16.8 34.0 16.8 C36.2 16.8 37.9 17.6 39.2 18.8 A2.8 2.8 0 0 0 42.8 14.0 Z M31.6 31.2 A6.0 5.8 0 1 0 31.6 42.8 A6.0 5.8 0 1 0 31.6 31.2 Z" fill="#FFFFFF"/>
+  </g>
+</svg>

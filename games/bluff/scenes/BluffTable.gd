@@ -7,12 +7,12 @@ const UiIconScene := preload("res://hub/ui/UiIcon.gd")
 const ToastBannerScene := preload("res://hub/ui/ToastBanner.gd")
 const CardFlipShader := preload("res://games/bluff/shaders/card_flip.gdshader")
 const MAX_PILE_VISUAL_CARDS := 8
-const HAND_H_PAD := 12.0
+const HAND_H_PAD := 16.0
 const HAND_CARD_W := 68.0
 const HAND_CARD_TOP_Y := 2.0
 const MIN_READABLE_STEP := 34.0
-const FLIGHT_STAGGER_SEC := 0.052
-const SWEEP_STAGGER_SEC := 0.040
+const FLIGHT_STAGGER_SEC := 0.080
+const SWEEP_STAGGER_SEC := 0.100
 const REVEAL_FLIP_STAGGER_SEC := 0.105
 const REVEAL_FLIP_DUR_SEC := 0.30
 const MAX_HISTORY_ENTRIES := 25
@@ -98,7 +98,7 @@ class SeatHaloRing extends Control:
 @onready var _clear_sel_btn: Button = $SafeMargin/StageRoot/BottomArea/HandZoneVBox/HandToolsHBox/ClearSelectionButton
 @onready var _hand_count_pill: PanelContainer = $SafeMargin/StageRoot/BottomArea/HandZoneVBox/HandToolsHBox/HandCountPill
 @onready var _hand_count_label: Label = $SafeMargin/StageRoot/BottomArea/HandZoneVBox/HandToolsHBox/HandCountPill/HandCountMargin/HandCountLabel
-@onready var _hand_scroll: ScrollContainer = $SafeMargin/StageRoot/BottomArea/HandZoneVBox/HandScroll
+@onready var _hand_scroll: HandTrayScroller = $SafeMargin/StageRoot/BottomArea/HandZoneVBox/HandScroll
 @onready var _hand_hbox: Control = $SafeMargin/StageRoot/BottomArea/HandZoneVBox/HandScroll/HandHBox
 
 @onready var _thumb_cluster_vbox: VBoxContainer = $SafeMargin/StageRoot/BottomArea/ThumbClusterVBox
@@ -229,6 +229,9 @@ var _p_scroll_thumb: Panel = null
 var _p_zone5: VBoxContainer = null
 var _p_dock_row1: HBoxContainer = null
 var _p_dock_row2: HBoxContainer = null
+var _bluff_grace_bar_track: ColorRect = null
+var _bluff_grace_bar_fill: ColorRect = null
+var _grace_continue_btn: Button = null
 var _current_hand_card_size: Vector2 = Vector2(68.0, 96.0)
 
 # Phase M2: Guidance bar, long-press preview, Declare Rank bottom sheet, Match History drawer
@@ -709,11 +712,47 @@ func _build_portrait_shell() -> void:
 
 	_p_dock_row2 = HBoxContainer.new()
 	_p_dock_row2.custom_minimum_size = Vector2(0, 44)
+	_p_dock_row2.add_theme_constant_override("separation", 10)
 	_p_zone5.add_child(_p_dock_row2)
 
-	var hbar := _hand_scroll.get_h_scroll_bar()
-	if hbar != null and not hbar.value_changed.is_connected(_on_hand_scroll_changed):
-		hbar.value_changed.connect(_on_hand_scroll_changed)
+	_bluff_grace_bar_track = ColorRect.new()
+	_bluff_grace_bar_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bluff_grace_bar_track.visible = false
+	_bluff_grace_bar_track.anchor_left = 0.0
+	_bluff_grace_bar_track.anchor_right = 1.0
+	_bluff_grace_bar_track.anchor_top = 1.0
+	_bluff_grace_bar_track.anchor_bottom = 1.0
+	_bluff_grace_bar_track.offset_left = 18.0
+	_bluff_grace_bar_track.offset_right = -18.0
+	_bluff_grace_bar_track.offset_top = -6.0
+	_bluff_grace_bar_track.offset_bottom = -3.0
+	_bluff_grace_bar_track.color = Color(1.0, 1.0, 1.0, 0.24)
+	_call_bluff_btn.add_child(_bluff_grace_bar_track)
+
+	_bluff_grace_bar_fill = ColorRect.new()
+	_bluff_grace_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bluff_grace_bar_fill.anchor_left = 0.0
+	_bluff_grace_bar_fill.anchor_right = 1.0
+	_bluff_grace_bar_fill.anchor_top = 0.0
+	_bluff_grace_bar_fill.anchor_bottom = 1.0
+	_bluff_grace_bar_fill.color = Color("#FFFDF9")
+	_bluff_grace_bar_track.add_child(_bluff_grace_bar_fill)
+
+	_grace_continue_btn = Button.new()
+	_grace_continue_btn.name = "ContinueGraceButton"
+	_grace_continue_btn.text = "Continue"
+	_grace_continue_btn.visible = false
+	_grace_continue_btn.focus_mode = Control.FOCUS_NONE
+	_grace_continue_btn.custom_minimum_size = Vector2(0, 44)
+	_grace_continue_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grace_continue_btn.add_theme_font_size_override("font_size", 14)
+	if semi != null:
+		_grace_continue_btn.add_theme_font_override("font", semi)
+	Motion.attach_button_feedback(_grace_continue_btn, 8)
+	_p_dock_row2.add_child(_grace_continue_btn)
+
+	if _hand_scroll != null and not _hand_scroll.scroll_changed.is_connected(_on_hand_scroll_changed):
+		_hand_scroll.scroll_changed.connect(_on_hand_scroll_changed)
 
 
 func _attach_center_icon(btn: Button, icon_kind: String, icon_sz: Vector2) -> UiIconScene:
@@ -788,56 +827,36 @@ func _update_scroll_fades() -> void:
 	if _p_fade_left == null or _p_fade_right == null:
 		return
 	if not _is_portrait or _hand_scroll == null:
-		_p_fade_left.visible = false
-		_p_fade_right.visible = false
-		if _p_scroll_track != null:
+		if _p_fade_left.visible:
+			_p_fade_left.visible = false
+		if _p_fade_right.visible:
+			_p_fade_right.visible = false
+		if _p_scroll_track != null and _p_scroll_track.visible:
 			_p_scroll_track.visible = false
 		return
-	var hbar := _hand_scroll.get_h_scroll_bar()
-	var bar_max := (hbar.max_value - hbar.page) if hbar != null else 0.0
-	var layout_max := _hand_hbox.custom_minimum_size.x - _hand_scroll.size.x
-	var max_s := maxf(0.0, maxf(bar_max, layout_max))
-	var cur := float(_hand_scroll.scroll_horizontal)
+	var max_s := _hand_scroll.get_max_scroll()
+	var cur := _hand_scroll.scroll_horizontal
 	var needs_s := max_s > 4.0
-	_p_fade_left.visible = needs_s and cur > 2.0
-	_p_fade_right.visible = needs_s and cur < max_s - 2.0
+	var want_l := needs_s and cur > 2.0
+	var want_r := needs_s and cur < max_s - 2.0
+	if _p_fade_left.visible != want_l:
+		_p_fade_left.visible = want_l
+	if _p_fade_right.visible != want_r:
+		_p_fade_right.visible = want_r
 	if _p_scroll_track != null and _p_scroll_thumb != null:
-		_p_scroll_track.visible = needs_s
+		if _p_scroll_track.visible != needs_s:
+			_p_scroll_track.visible = needs_s
 		if needs_s:
 			var track_w := _p_scroll_track.size.x
 			if track_w <= 4.0:
 				track_w = maxf(120.0, _hand_scroll.size.x)
-			var total_w := maxf(_hand_hbox.custom_minimum_size.x, _hand_scroll.size.x + max_s)
+			var total_w := maxf(_hand_scroll.content_width, _hand_scroll.size.x + max_s)
 			var ratio := clampf(_hand_scroll.size.x / maxf(1.0, total_w), 0.14, 0.85)
 			var thumb_w := maxf(28.0, track_w * ratio)
 			var t := clampf(cur / maxf(1.0, max_s), 0.0, 1.0)
 			var lx := t * (track_w - thumb_w)
 			_p_scroll_thumb.offset_left = lx
 			_p_scroll_thumb.offset_right = lx + thumb_w
-	_cull_offscreen_hand_cards(cur, needs_s)
-
-
-func _cull_offscreen_hand_cards(scroll_x: float, needs_scroll: bool) -> void:
-	if _hand_scroll == null or _hand_views.is_empty():
-		return
-	if not needs_scroll:
-		for view in _hand_views.values():
-			if is_instance_valid(view) and not (view as CanvasItem).visible:
-				(view as CanvasItem).visible = true
-		return
-	var tray_w := _hand_scroll.size.x
-	if tray_w < 50.0:
-		return
-	var vis_l := scroll_x - 32.0
-	var vis_r := scroll_x + tray_w + 32.0
-	for view in _hand_views.values():
-		if not is_instance_valid(view):
-			continue
-		var cv := view as CardView
-		var is_reflowing: bool = cv._reflow_tween != null and cv._reflow_tween.is_valid()
-		var should_vis := is_reflowing or ((cv.position.x + cv.card_size.x >= vis_l) and (cv.position.x <= vis_r))
-		if cv.visible != should_vis:
-			cv.visible = should_vis
 
 
 func _reparent_safe(node: Control, new_parent: Node, idx: int = -1) -> void:
@@ -906,6 +925,10 @@ func _apply_orientation_layout(is_port: bool, vp_sz: Vector2, rebuild_after: boo
 		_reparent_safe(_play_btn, _p_dock_row1, 0)
 		_reparent_safe(_call_bluff_btn, _p_dock_row1, 1)
 		_reparent_safe(_pass_btn, _p_dock_row2, 0)
+		if _grace_continue_btn != null:
+			_reparent_safe(_grace_continue_btn, _p_dock_row2, 1)
+			_grace_continue_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_grace_continue_btn.custom_minimum_size = Vector2(0, 44)
 
 		_hub_btn.custom_minimum_size = Vector2(44, 44)
 		_history_btn.custom_minimum_size = Vector2(40, 40)
@@ -961,6 +984,10 @@ func _apply_orientation_layout(is_port: bool, vp_sz: Vector2, rebuild_after: boo
 		_reparent_safe(_call_bluff_btn, _thumb_cluster_vbox, 0)
 		_reparent_safe(_play_btn, _thumb_cluster_vbox, 1)
 		_reparent_safe(_pass_btn, _thumb_cluster_vbox, 2)
+		if _grace_continue_btn != null:
+			_reparent_safe(_grace_continue_btn, _thumb_cluster_vbox, 3)
+			_grace_continue_btn.size_flags_horizontal = Control.SIZE_FILL
+			_grace_continue_btn.custom_minimum_size = Vector2(168, 34)
 
 		_hub_btn.custom_minimum_size = Vector2(60, 30)
 		_hub_btn.text = "Leave" if (_controller != null and _controller.is_lan_mode) else "Exit"
@@ -1040,6 +1067,20 @@ func _process(delta: float) -> void:
 		if _fps_refresh_accum >= 0.25:
 			_fps_refresh_accum = 0.0
 			_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	if _controller != null and _bluff_grace_bar_track != null and _bluff_grace_bar_fill != null:
+		var ginfo: Dictionary = _controller.get_challenge_grace_info()
+		var show_bar := bool(ginfo.get("active", false)) and _call_bluff_btn != null and not _call_bluff_btn.disabled
+		_bluff_grace_bar_track.visible = show_bar
+		if show_bar:
+			var tot := maxf(0.01, float(ginfo.get("total", 2.8)))
+			var rem := maxf(0.0, float(ginfo.get("remaining", 0.0)))
+			_bluff_grace_bar_fill.anchor_right = clampf(rem / tot, 0.0, 1.0)
+			if _p_guidance_lbl != null and not _controller.is_human_turn():
+				var pub_g := _controller.get_public_state()
+				var last_pid := int(pub_g.get("last_play_player_id", -1))
+				var last_cnt := int(pub_g.get("last_play_count", 0))
+				if last_pid != -1 and last_pid != _controller.local_player_id and last_cnt > 0:
+					_p_guidance_lbl.text = "%s played %d · Call Bluff or Continue (%.1fs)" % [_controller.get_player_name(last_pid), last_cnt, rem]
 
 
 func _apply_fonts() -> void:
@@ -1085,6 +1126,8 @@ func _wire_signals() -> void:
 	_play_btn.pressed.connect(_on_play_pressed)
 	_pass_btn.pressed.connect(_on_pass_pressed)
 	_call_bluff_btn.pressed.connect(_on_call_bluff_pressed)
+	if _grace_continue_btn != null:
+		_grace_continue_btn.pressed.connect(_on_continue_grace_pressed)
 	_rank_cancel_btn.pressed.connect(_collapse_rank_picker)
 	_rank_picker_anchor.gui_input.connect(_on_rank_picker_backdrop_input)
 	_leave_overlay.gui_input.connect(_on_leave_overlay_backdrop_input)
@@ -1156,11 +1199,11 @@ func _start_new_match() -> void:
 			lan_cfg["target_players"] = NetworkManager.room_config.get("target_players", NetworkManager.players.size())
 		if not lan_cfg.has("fill_with_bots"):
 			lan_cfg["fill_with_bots"] = NetworkManager.room_config.get("fill_with_bots", true)
-		_match_player_count = clampi(int(lan_cfg.get("target_players", 4)), 2, 4)
+		_match_player_count = clampi(int(lan_cfg.get("target_players", 4)), 2, 6)
 		_controller.start_lan_match(lan_cfg)
 		_hub_btn.text = "" if _is_portrait else "Leave"
 	else:
-		_match_player_count = clampi(int(pending.get("player_count", NetworkManager.players.size())), 2, 4)
+		_match_player_count = clampi(int(pending.get("player_count", NetworkManager.players.size())), 2, 6)
 		var cfg := _build_config(_match_rule_preset, _match_deck_count, pending)
 		_controller.start_offline_match(cfg, _match_player_count)
 		_hub_btn.text = "" if _is_portrait else "Exit"
@@ -1240,6 +1283,9 @@ func _rebuild_opponent_badges() -> void:
 		var use_grid := opponents.size() >= 4
 		_p_opp_hbox.visible = not use_grid
 		_p_opp_grid.visible = use_grid
+		_p_opp_grid.columns = 3 if opponents.size() <= 5 else 4
+		if _p_zone2 != null:
+			_p_zone2.custom_minimum_size = Vector2(0, 110 if use_grid else 94)
 		var host_box: Control = _p_opp_grid if use_grid else _p_opp_hbox
 		var tt_cur := ThemeManager.get_table_theme()
 		var surf_elev: Color = tt_cur["surface_elevated"]
@@ -1254,35 +1300,35 @@ func _rebuild_opponent_badges() -> void:
 			var card := PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			card.custom_minimum_size = Vector2(0, 44 if use_grid else 90)
+			card.custom_minimum_size = Vector2(0, 52 if use_grid else 90)
 			card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var pill_sb := ThemeManager.make_stylebox(surf_elev, border_col, 18, 1, 8, Vector2(0, 3))
+			var pill_sb := ThemeManager.make_stylebox(surf_elev, border_col, 16 if use_grid else 18, 1, 8, Vector2(0, 3))
 			card.add_theme_stylebox_override("panel", pill_sb)
 			host_box.add_child(card)
 
 			var pad := MarginContainer.new()
 			pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			pad.add_theme_constant_override("margin_left", 10)
-			pad.add_theme_constant_override("margin_right", 10)
-			pad.add_theme_constant_override("margin_top", 6 if use_grid else 9)
-			pad.add_theme_constant_override("margin_bottom", 6 if use_grid else 9)
+			pad.add_theme_constant_override("margin_left", 7 if use_grid else 10)
+			pad.add_theme_constant_override("margin_right", 7 if use_grid else 10)
+			pad.add_theme_constant_override("margin_top", 5 if use_grid else 9)
+			pad.add_theme_constant_override("margin_bottom", 5 if use_grid else 9)
 			card.add_child(pad)
 
 			var vb := VBoxContainer.new()
 			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vb.add_theme_constant_override("separation", 6 if not use_grid else 3)
+			vb.add_theme_constant_override("separation", 6 if not use_grid else 4)
 			vb.alignment = BoxContainer.ALIGNMENT_CENTER
 			pad.add_child(vb)
 
-			# Top row: stylized monogram avatar badge + concentric turn halo + player name + card-stack badge
+			# Top row: stylized monogram avatar badge + concentric turn halo + player name
 			var r1 := HBoxContainer.new()
 			r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			r1.add_theme_constant_override("separation", 6)
+			r1.add_theme_constant_override("separation", 5 if use_grid else 6)
 			r1.alignment = BoxContainer.ALIGNMENT_CENTER
 			vb.add_child(r1)
 
 			var av_wrap := Control.new()
-			av_wrap.custom_minimum_size = Vector2(30, 30) if not use_grid else Vector2(22, 22)
+			av_wrap.custom_minimum_size = Vector2(30, 30) if not use_grid else Vector2(20, 20)
 			av_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			av_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			r1.add_child(av_wrap)
@@ -1320,7 +1366,7 @@ func _rebuild_opponent_badges() -> void:
 			var name_lbl := Label.new()
 			name_lbl.clip_text = true
 			name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			name_lbl.add_theme_font_size_override("font_size", 13)
+			name_lbl.add_theme_font_size_override("font_size", 12 if use_grid else 13)
 			if semi != null:
 				name_lbl.add_theme_font_override("font", semi)
 			name_lbl.text = pname
@@ -1335,10 +1381,10 @@ func _rebuild_opponent_badges() -> void:
 			stack_pill.add_theme_stylebox_override("panel", count_sb)
 			var sp_pad := MarginContainer.new()
 			sp_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			sp_pad.add_theme_constant_override("margin_left", 5)
-			sp_pad.add_theme_constant_override("margin_right", 6)
-			sp_pad.add_theme_constant_override("margin_top", 3)
-			sp_pad.add_theme_constant_override("margin_bottom", 3)
+			sp_pad.add_theme_constant_override("margin_left", 4 if use_grid else 5)
+			sp_pad.add_theme_constant_override("margin_right", 5 if use_grid else 6)
+			sp_pad.add_theme_constant_override("margin_top", 2 if use_grid else 3)
+			sp_pad.add_theme_constant_override("margin_bottom", 2 if use_grid else 3)
 			stack_pill.add_child(sp_pad)
 			var sp_hb := HBoxContainer.new()
 			sp_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1346,19 +1392,17 @@ func _rebuild_opponent_badges() -> void:
 			sp_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			sp_pad.add_child(sp_hb)
 			var cards_ic := UiIconScene.new()
-			cards_ic.configure("cards", text_sec, Vector2(11, 11))
+			cards_ic.configure("cards", text_sec, Vector2(10, 10) if use_grid else Vector2(11, 11))
 			cards_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			sp_hb.add_child(cards_ic)
 			var count_lbl := Label.new()
-			count_lbl.add_theme_font_size_override("font_size", 12)
+			count_lbl.add_theme_font_size_override("font_size", 11 if use_grid else 12)
 			count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			if bold != null:
 				count_lbl.add_theme_font_override("font", bold)
 			count_lbl.text = "0"
 			count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			sp_hb.add_child(count_lbl)
-			if use_grid:
-				r1.add_child(stack_pill)
 
 			var turn_dot := UiIconScene.new()
 			turn_dot.configure("dot", accent_col, Vector2(6, 6))
@@ -1368,7 +1412,7 @@ func _rebuild_opponent_badges() -> void:
 			turn_dot.modulate.a = 0.0
 			r1.add_child(turn_dot)
 
-			# Bottom row: quiet single status line + card-stack badge (3-opponent mode)
+			# Bottom row: quiet single status line + card-stack badge (both 3-opp and multi-row grids)
 			var status_row := HBoxContainer.new()
 			status_row.add_theme_constant_override("separation", 3)
 			status_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1386,8 +1430,7 @@ func _rebuild_opponent_badges() -> void:
 			status_lbl.text = "Ready"
 			status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			status_row.add_child(status_lbl)
-			if not use_grid:
-				status_row.add_child(stack_pill)
+			status_row.add_child(stack_pill)
 
 			_opponent_badges[pid] = {
 				"is_portrait_card": true,
@@ -1562,19 +1605,41 @@ func _compute_seat_slot_type(idx: int, total_opp: int) -> String:
 		return "top_center"
 	if total_opp == 2:
 		return "upper_left" if idx == 0 else "upper_right"
-	if idx == 0:
-		return "upper_left"
-	if idx == 1:
-		return "top_center"
-	return "upper_right"
+	if total_opp == 3:
+		if idx == 0:
+			return "upper_left"
+		if idx == 1:
+			return "top_center"
+		return "upper_right"
+	if total_opp == 4:
+		var slots4 := ["upper_left", "top_mid_left", "top_mid_right", "upper_right"]
+		return slots4[clampi(idx, 0, 3)]
+	var slots5 := ["upper_left", "top_mid_left", "top_center", "top_mid_right", "upper_right"]
+	return slots5[clampi(idx, 0, 4)]
 
 
 func _apply_seat_perimeter_anchors(slot: Control, kind: String) -> void:
-	const SEAT_W := 176.0
+	const SEAT_W := 160.0
 	match kind:
 		"top_center":
 			slot.anchor_left = 0.5
 			slot.anchor_right = 0.5
+			slot.anchor_top = 0.0
+			slot.offset_left = -SEAT_W * 0.5
+			slot.offset_right = SEAT_W * 0.5
+			slot.offset_top = 34.0
+			slot.offset_bottom = 96.0
+		"top_mid_left":
+			slot.anchor_left = 0.34
+			slot.anchor_right = 0.34
+			slot.anchor_top = 0.0
+			slot.offset_left = -SEAT_W * 0.5
+			slot.offset_right = SEAT_W * 0.5
+			slot.offset_top = 36.0
+			slot.offset_bottom = 98.0
+		"top_mid_right":
+			slot.anchor_left = 0.66
+			slot.anchor_right = 0.66
 			slot.anchor_top = 0.0
 			slot.offset_left = -SEAT_W * 0.5
 			slot.offset_right = SEAT_W * 0.5
@@ -1843,6 +1908,9 @@ func _apply_button_hierarchy_style(tt: Dictionary) -> void:
 	var pass_press := ThemeManager.make_stylebox(pass_press_bg, pass_border, 999, 1, 2, Vector2(0, 1))
 	var pass_focus := ThemeManager.make_stylebox(pass_hov_bg, accent, 999, 2, 4, Vector2(0, 2))
 	_set_button_styleboxes(_pass_btn, pass_norm, pass_hover, pass_press, pass_focus, dis_sb, pass_fg, text_dis)
+	if _grace_continue_btn != null:
+		var cont_norm := ThemeManager.make_stylebox(pass_bg, Color(accent.r, accent.g, accent.b, 0.55), 999, 1, 4, Vector2(0, 2))
+		_set_button_styleboxes(_grace_continue_btn, cont_norm, pass_hover, pass_press, pass_focus, dis_sb, pass_fg, text_dis)
 
 
 func _set_button_styleboxes(
@@ -2132,7 +2200,7 @@ func _refresh_opponent_badges(force_snap: bool = false) -> void:
 			elif disp_txt == "0 cards • Out":
 				disp_txt = "Out"
 			elif disp_txt == "Turn":
-				disp_txt = "Thinking…"
+				disp_txt = "Thinking…" if _controller.is_seat_thinking(pid) else "Ready"
 			p_status_lbl.clip_text = true
 			p_status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			p_status_lbl.text = disp_txt
@@ -2437,7 +2505,7 @@ func _sync_center_pile_stack(pile_count: int) -> void:
 		var c := CardViewScene.new()
 		c.interactive = false
 		c.shadow_size_override = 4
-		c.set_custom_card_size(Vector2(66.0, 94.0 if _is_portrait else 92.0), 12)
+		c.set_custom_card_size(Vector2(66.0, 92.0), 6)
 		c.set_face_down(true)
 		c.pivot_offset = c.card_size * 0.5
 		_pile_stack_ctrl.add_child(c)
@@ -2470,7 +2538,7 @@ func _acquire_flight_proxy(pile_size: Vector2) -> CardView:
 	var proxy := CardViewScene.new()
 	proxy.interactive = false
 	proxy.shadow_size_override = 4
-	proxy.set_custom_card_size(pile_size, 12)
+	proxy.set_custom_card_size(pile_size, clampi(roundi(pile_size.x * 0.09), 5, 11))
 	proxy.set_face_down(true)
 	proxy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	proxy.pivot_offset = pile_size * 0.5
@@ -2532,12 +2600,14 @@ func _spawn_flying_cards(from_pid: int, visual_count: int) -> void:
 				"rot": lerpf(-8.0, 8.0, float(i) / float(maxi(1, count - 1))) if count > 1 else 0.0,
 			})
 
-	if Motion.reduced_motion or not is_inside_tree() or origins.is_empty():
+	if not is_inside_tree() or origins.is_empty():
 		return
 
 	var pile_size := Vector2(66.0, 92.0)
 	var dest_center := _pile_stack_ctrl.get_global_rect().get_center()
 	var base_pile_idx := maxi(0, _pile_card_nodes.size() - origins.size())
+	var fly_dur := 0.12 if Motion.reduced_motion else Motion.DUR_CARD_MOVE
+	var stagger := 0.0 if Motion.reduced_motion else FLIGHT_STAGGER_SEC
 
 	for i in range(origins.size()):
 		var orig: Dictionary = origins[i]
@@ -2547,25 +2617,36 @@ func _spawn_flying_cards(from_pid: int, visual_count: int) -> void:
 		var layer_idx := (base_pile_idx + i) % PILE_LAYER_OFFSETS.size()
 		var land_offset: Vector2 = PILE_LAYER_OFFSETS[layer_idx]
 		var target_pos := dest_center + land_offset - pile_size * 0.5
-		var target_rot: float = PILE_LAYER_ANGLES[layer_idx]
+		var target_rot: float = PILE_LAYER_ANGLES[layer_idx] if Motion.reduced_motion else clampf(PILE_LAYER_ANGLES[layer_idx], -8.0, 8.0)
 
 		var proxy := _acquire_flight_proxy(pile_size)
 		proxy.pivot_offset = pile_size * 0.5
 		proxy.global_position = start_center - pile_size * 0.5
 		proxy.scale = Vector2(start_sz.x / pile_size.x, start_sz.y / pile_size.y)
-		proxy.rotation_degrees = start_rot + randf_range(-4.0, 4.0)
+		proxy.rotation_degrees = 0.0 if Motion.reduced_motion else (start_rot + randf_range(-4.0, 4.0))
 		proxy.modulate = Color(1.0, 1.0, 1.0, 0.98)
 		_active_flight_proxies.append(proxy)
 
 		var tw := create_tween()
 		proxy.set_meta("_flight_tw", tw)
 		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		if i > 0:
-			tw.tween_interval(float(i) * FLIGHT_STAGGER_SEC)
-		tw.tween_property(proxy, "global_position", target_pos, Motion.DUR_CARD_MOVE)
-		tw.parallel().tween_property(proxy, "scale", Vector2.ONE, Motion.DUR_CARD_MOVE)
-		tw.parallel().tween_property(proxy, "rotation_degrees", target_rot, Motion.DUR_CARD_MOVE)
-		tw.tween_callback(func() -> void: _release_flight_proxy(proxy))
+		if i > 0 and stagger > 0.0:
+			tw.tween_interval(float(i) * stagger)
+		tw.tween_property(proxy, "global_position", target_pos, fly_dur)
+		tw.parallel().tween_property(proxy, "scale", Vector2(1.04, 1.04) if not Motion.reduced_motion else Vector2.ONE, fly_dur * 0.55)
+		tw.parallel().tween_property(proxy, "rotation_degrees", target_rot, fly_dur)
+		var is_last := (i == origins.size() - 1)
+		tw.tween_callback(func() -> void:
+			_release_flight_proxy(proxy)
+			if is_last and not Motion.reduced_motion and not _pile_card_nodes.is_empty():
+				var top_pile := _pile_card_nodes[_pile_card_nodes.size() - 1]
+				if is_instance_valid(top_pile):
+					top_pile.pivot_offset = top_pile.card_size * 0.5
+					top_pile.scale = Vector2(1.08, 1.08)
+					var stw := create_tween()
+					stw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+					stw.tween_property(top_pile, "scale", Vector2.ONE, 0.14)
+		)
 
 
 func _get_seat_origin_global(pid: int) -> Vector2:
@@ -2609,14 +2690,14 @@ static func compute_hand_layout_for_mode(tray_w: float, count: int, is_port: boo
 		elif count <= 20:
 			card_w = 66.0
 			card_h = 94.0
-			pad_x = 12.0
+			pad_x = 16.0
 			min_step = 28.0
 			max_step = 72.0
 			top_y = 22.0
 		else:
 			card_w = 66.0
 			card_h = 94.0
-			pad_x = 14.0
+			pad_x = 16.0
 			min_step = 32.0
 			max_step = 72.0
 			top_y = 22.0
@@ -2783,9 +2864,9 @@ func _layout_hand_cards(animate: bool) -> void:
 	var tray_h := 142.0 if _is_portrait else 118.0
 
 	_current_hand_card_size = tier_sz
-	_hand_hbox.custom_minimum_size = Vector2(content_w, tray_h)
+	_hand_scroll.set_content_width(content_w, tray_h, tier_sz.x)
 	if not needs_scroll:
-		_hand_scroll.scroll_horizontal = 0
+		_hand_scroll.scroll_horizontal = 0.0
 
 	var use_fan := (not _is_portrait) and n >= 3 and n <= 16
 	var reflow_dur := Motion.DUR_HAND_REFLOW if animate else 0.0
@@ -2795,7 +2876,7 @@ func _layout_hand_cards(animate: bool) -> void:
 			continue
 		var cv := _hand_views[iid] as CardView
 		if cv.card_size != tier_sz:
-			cv.set_custom_card_size(tier_sz, 13 if tier_sz.x >= 70.0 else 12)
+			cv.set_custom_card_size(tier_sz, clampi(roundi(tier_sz.x * 0.09), 5, 11))
 		var target_pos := Vector2(start_x + float(i) * step, top_y)
 		var target_angle := 0.0
 		if use_fan:
@@ -2805,6 +2886,7 @@ func _layout_hand_cards(animate: bool) -> void:
 			cv.animate_to_layout(target_pos, target_angle, 0.0)
 		else:
 			cv.animate_to_layout(target_pos, target_angle, reflow_dur)
+	_hand_scroll.refresh_culling()
 	call_deferred("_update_scroll_fades")
 
 
@@ -2829,6 +2911,10 @@ func _refresh_action_buttons(pub: Dictionary) -> void:
 	_pass_btn.disabled = _is_action_pending or (not _controller.can_player_pass(_controller.local_player_id))
 	var can_call := (not _is_action_pending) and _controller.can_player_call_bluff(_controller.local_player_id)
 	_call_bluff_btn.disabled = not can_call
+	if _grace_continue_btn != null:
+		var ginfo := _controller.get_challenge_grace_info()
+		var show_cont := bool(ginfo.get("active", false)) and (not is_reveal) and (not bool(pub.get("is_finished", false))) and (not is_my_turn or pending_win != -1)
+		_grace_continue_btn.visible = show_cont
 	_clear_sel_btn.visible = not _selected_ids.is_empty()
 	_refresh_selection_guidance(pub)
 
@@ -2941,9 +3027,10 @@ func _ensure_card_visible(cv: CardView) -> void:
 	if _hand_scroll == null or cv == null or not is_inside_tree():
 		return
 	var tray_w := _hand_scroll.size.x
-	if tray_w < 50.0 or _hand_hbox.custom_minimum_size.x <= tray_w + 1.0:
+	var max_s := _hand_scroll.get_max_scroll()
+	if tray_w < 50.0 or max_s <= 1.0:
 		return
-	var cur := float(_hand_scroll.scroll_horizontal)
+	var cur := _hand_scroll.scroll_horizontal
 	var card_left := cv.position.x
 	var card_right := cv.position.x + cv.card_size.x
 	var target := cur
@@ -2951,19 +3038,10 @@ func _ensure_card_visible(cv: CardView) -> void:
 	if card_left < cur + margin:
 		target = maxf(0.0, card_left - margin)
 	elif card_right > cur + tray_w - margin:
-		target = minf(_hand_hbox.custom_minimum_size.x - tray_w, card_right - tray_w + margin)
+		target = minf(max_s, card_right - tray_w + margin)
 	if absf(target - cur) < 2.0:
 		return
-	if _hand_scroll_tween != null and _hand_scroll_tween.is_valid():
-		_hand_scroll_tween.kill()
-	if Motion.reduced_motion:
-		_hand_scroll.scroll_horizontal = int(round(target))
-		_update_scroll_fades()
-		return
-	_hand_scroll_tween = create_tween()
-	_hand_scroll_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_hand_scroll_tween.tween_property(_hand_scroll, "scroll_horizontal", int(round(target)), 0.18)
-	_hand_scroll_tween.tween_callback(_update_scroll_fades)
+	_hand_scroll.scroll_to_x(target, 0.0 if Motion.reduced_motion else 0.18)
 
 
 func _on_play_pressed() -> void:
@@ -3173,6 +3251,12 @@ func _on_call_bluff_pressed() -> void:
 		_refresh_action_buttons(_controller.get_public_state())
 
 
+func _on_continue_grace_pressed() -> void:
+	Motion.haptic(10, 0.4)
+	_sfx.play_sfx("select")
+	_controller.request_skip_grace_window(_controller.local_player_id)
+
+
 func _kill_reveal_flip_tweens() -> void:
 	for tw in _reveal_flip_tweens:
 		if tw != null and tw.is_valid():
@@ -3219,7 +3303,7 @@ func _create_reveal_slot() -> Dictionary:
 	var card_view := CardViewScene.new()
 	card_view.shadow_size_override = 2
 	card_view.setup_from_dict({"instance_id": -1, "rank": 1, "suit": 0}, false, true)
-	card_view.set_custom_card_size(Vector2(74.0, 104.0), 12)
+	card_view.set_custom_card_size(Vector2(74.0, 104.0), 7)
 	card_view.position = Vector2(5.0, 5.0)
 	vp.add_child(card_view)
 
@@ -3481,9 +3565,9 @@ func _begin_reveal_exit_and_sweep() -> void:
 	_hide_reveal_strip(func() -> void:
 		if not is_inside_tree():
 			return
-		var vis_n := clampi(picked_count, 2, 5)
+		var vis_n := clampi(picked_count, 2, 8)
 		_spawn_penalty_sweep(loser_id, vis_n)
-		var sweep_wait := Motion.DUR_CARD_MOVE + SWEEP_STAGGER_SEC * float(maxi(0, vis_n - 1)) + 0.04
+		var sweep_wait := Motion.DUR_CARD_DRAW + SWEEP_STAGGER_SEC * float(maxi(0, vis_n - 1)) + 0.04
 		if _sweep_sync_timer != null:
 			_sweep_sync_timer.set_meta("_last_loser", loser_id)
 			_sweep_sync_timer.set_meta("_last_count", picked_count)
@@ -3500,6 +3584,8 @@ func _spawn_penalty_sweep(loser_id: int, visual_count: int) -> void:
 	var start_center := _pile_stack_ctrl.get_global_rect().get_center()
 	var dest_center := _get_seat_origin_global(loser_id)
 	var target_scale := Vector2.ONE if loser_id == _controller.local_player_id else Vector2(0.56, 0.56)
+	var draw_dur := 0.12 if Motion.reduced_motion else Motion.DUR_CARD_DRAW
+	var stag := 0.0 if Motion.reduced_motion else SWEEP_STAGGER_SEC
 
 	for i in range(visual_count):
 		var proxy := _acquire_flight_proxy(pile_size)
@@ -3507,18 +3593,18 @@ func _spawn_penalty_sweep(loser_id: int, visual_count: int) -> void:
 		var spread := (float(i) - float(visual_count - 1) * 0.5) * 9.0
 		proxy.global_position = start_center + Vector2(spread, 0.0) - pile_size * 0.5
 		proxy.scale = Vector2.ONE
-		proxy.rotation_degrees = lerpf(-10.0, 10.0, float(i) / float(maxi(1, visual_count - 1)))
+		proxy.rotation_degrees = 0.0 if Motion.reduced_motion else lerpf(-8.0, 8.0, float(i) / float(maxi(1, visual_count - 1)))
 		proxy.modulate = Color(1.0, 1.0, 1.0, 0.96)
 		_active_flight_proxies.append(proxy)
 
 		var tw := create_tween()
 		proxy.set_meta("_flight_tw", tw)
 		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		if i > 0:
-			tw.tween_interval(float(i) * SWEEP_STAGGER_SEC)
-		tw.tween_property(proxy, "global_position", dest_center - pile_size * 0.5, Motion.DUR_CARD_MOVE)
-		tw.parallel().tween_property(proxy, "scale", target_scale, Motion.DUR_CARD_MOVE)
-		tw.parallel().tween_property(proxy, "rotation_degrees", randf_range(-10.0, 10.0), Motion.DUR_CARD_MOVE)
+		if i > 0 and stag > 0.0:
+			tw.tween_interval(float(i) * stag)
+		tw.tween_property(proxy, "global_position", dest_center - pile_size * 0.5, draw_dur)
+		tw.parallel().tween_property(proxy, "scale", target_scale, draw_dur)
+		tw.parallel().tween_property(proxy, "rotation_degrees", 0.0 if Motion.reduced_motion else randf_range(-8.0, 8.0), draw_dur)
 		tw.tween_callback(func() -> void: _release_flight_proxy(proxy))
 
 
@@ -3957,7 +4043,7 @@ func _build_card_preview_overlay() -> void:
 	_card_preview_cv.shadow_size_override = 16
 	_card_preview_cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card_preview_cv.z_index = 20
-	_card_preview_cv.set_custom_card_size(PREVIEW_CARD_SIZE, 18)
+	_card_preview_cv.set_custom_card_size(PREVIEW_CARD_SIZE, 10)
 	_card_preview_cv.pivot_offset = PREVIEW_CARD_SIZE * 0.5
 	_fx_layer.add_child(_card_preview_cv)
 
