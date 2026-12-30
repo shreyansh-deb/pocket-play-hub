@@ -1,0 +1,7 @@
+Pocket Play v1.0.0 — Initial Public Release
+
+- Bluff with Bot AI v3.0 (zero-peeking memory bots, 2–6 players, 1–4 decks, Free-Rank / Sequential / Custom rules).
+- Complete 4-mode UNO suite: UNO Classic, UNO Show 'Em No Mercy, UNO Flip (double-sided Light & Dark), and Liar's UNO.
+- Mattel-inspired SDF cardstock visuals with Relaxed / Normal / Fast turn pacing.
+- Offline-first ENet LAN multiplayer with UDP auto-discovery and QR join.
+- 5 curated themes including Caramel × Baby Blue light mode.

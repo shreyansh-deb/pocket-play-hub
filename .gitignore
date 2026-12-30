@@ -5,8 +5,8 @@ export_credentials.cfg
 *.translation
 
 # Android / build artifacts & signing keys
-android/
-build/
+/android/
+/build/
 *.apk
 *.aab
 *.pck

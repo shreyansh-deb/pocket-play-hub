@@ -1,0 +1,21 @@
+Pocket Play is an offline-first, touch-crafted Android card game hub powered by Godot 4.8 Mobile Vulkan, physical SDF cardstock rendering, and fair zero-peeking bots.
+
+Bluff (BS / Cheat)
+- Strategic Bot AI v3.0 with per-player memory tracking, pass contradictions, impossible-count detection, and calibrated challenge thresholds.
+- Supports 2–6 players and 1–4 standard decks (up to 208 cards).
+- Free-Rank, Sequential (A-to-K), and Custom rulesets with perspective card-flip reveal animations and pooled penalty sweeps.
+
+4-Mode UNO Suite
+- UNO Classic: 108-card official deck with Wild +4 legality challenges, UNO! shoutouts, +2 catch penalties, and classic scoring to 500.
+- UNO Show 'Em No Mercy: 168-card deck featuring 25-card Mercy knockouts, stacking draw penalties (+2/+4/+6/+10), 7's Swap, 0's Pass, Skip Everyone, Discard All, Wild Reverse +4, and Wild Color Roulette.
+- UNO Flip: 112 double-sided Light & Dark cards with opposite-side draw pile and opponent previews, Draw One, Draw Five, Skip Everyone, and Wild Draw Color.
+- Liar's UNO: 112-card bluffing variant with LIAR'S WILD cards, face-down claims, and Call Liar! reveal challenges.
+- Configurable Relaxed, Normal, and Fast turn pacing with clear seat highlights, flight arcs, and action callouts.
+
+ENet LAN Multiplayer
+- Zero-internet local Wi-Fi and mobile hotspot play via automatic UDP LAN room discovery (port 45678), QR room sharing, and Direct IP fallback.
+- Host-authoritative lobby with shared game rules, optional AI bot backfill, and seamless mid-match bot takeover on disconnect.
+
+Crafted Editorial Design
+- 5 curated high-contrast themes: Midnight Spruce, Bitter Espresso, Coral × Mid Navy, Cyprus × Sand, and Caramel × Baby Blue (light mode).
+- GPU-transformed HandTrayScroller with off-screen card culling and smooth 60–120 FPS touch inertia.
