@@ -18,16 +18,75 @@ signal roulette_resolved(target_id: int, chosen_color: int, revealed_cards: Arra
 signal liars_play_announced(bluffer_id: int, target_id: int, claim_color: int, claim_value: int, is_last_card: bool)
 signal liars_challenge_resolved(challenger_id: int, bluffer_id: int, lied: bool, was_liars_wild: bool, claim: Dictionary, revealed_card: Dictionary, drawer_id: int, drawn_count: int)
 signal liars_trusted(truster_id: int, bluffer_id: int, claim: Dictionary)
+signal skipped_seat_highlighted(skipped_pid: int, actor_id: int)
+signal pace_changed(new_mode: int)
 signal match_won(winner_id: int, stats_dict: Dictionary)
 
-const BOT_TURN_MIN_SEC := 0.90
-const BOT_TURN_MAX_SEC := 1.20
-const BOT_POST_ACTION_PAUSE_SEC := 0.75
-const BOT_QUICK_SEC := 0.65
-const BOT_LIARS_REACTION_SEC := 1.15
-const BOT_LIARS_REVEAL_PAUSE_SEC := 1.85
-const BOT_CATCH_CHECK_SEC := 0.95
+enum PaceMode {
+	RELAXED = 0,
+	NORMAL = 1,
+	FAST = 2,
+}
+
+const UNO_SETTINGS_PATH := "user://settings.cfg"
+const UNO_SETTINGS_SECTION := "uno"
+const UNO_PACE_KEY := "pace"
+
+const PACE_CONFIGS := {
+	PaceMode.RELAXED: {
+		"id": "relaxed",
+		"label": "Relaxed",
+		"pre_action_think": 1.30,
+		"quick_think": 0.72,
+		"play_flight": 0.58,
+		"draw_flight": 0.50,
+		"draw_stagger": 0.18,
+		"post_action_hold": 1.20,
+		"major_event_extra": 0.80,
+		"liars_reaction": 1.35,
+		"liars_reveal_pause": 2.10,
+		"catch_check": 1.20,
+	},
+	PaceMode.NORMAL: {
+		"id": "normal",
+		"label": "Normal",
+		"pre_action_think": 0.85,
+		"quick_think": 0.50,
+		"play_flight": 0.42,
+		"draw_flight": 0.36,
+		"draw_stagger": 0.12,
+		"post_action_hold": 0.80,
+		"major_event_extra": 0.50,
+		"liars_reaction": 1.05,
+		"liars_reveal_pause": 1.60,
+		"catch_check": 0.95,
+	},
+	PaceMode.FAST: {
+		"id": "fast",
+		"label": "Fast",
+		"pre_action_think": 0.42,
+		"quick_think": 0.28,
+		"play_flight": 0.24,
+		"draw_flight": 0.22,
+		"draw_stagger": 0.06,
+		"post_action_hold": 0.40,
+		"major_event_extra": 0.25,
+		"liars_reaction": 0.75,
+		"liars_reveal_pause": 1.05,
+		"catch_check": 0.70,
+	},
+}
+
+const BOT_TURN_MIN_SEC := 1.30
+const BOT_TURN_MAX_SEC := 1.30
+const BOT_POST_ACTION_PAUSE_SEC := 1.20
+const BOT_QUICK_SEC := 0.72
+const BOT_LIARS_REACTION_SEC := 1.35
+const BOT_LIARS_REVEAL_PAUSE_SEC := 2.10
+const BOT_CATCH_CHECK_SEC := 1.20
 const BOT_NAMES := ["Nova", "Raze", "Koi", "Vex", "Juno", "Zed", "Mira"]
+
+var pace_mode: int = PaceMode.RELAXED
 
 var engine: UnoEngine = UnoEngine.new()
 var ruleset: UnoRuleset = UnoRuleset.classic()
@@ -50,12 +109,14 @@ var _cached_private_hand: Array[Dictionary] = []
 var _cached_drawn_playable_id: int = -1
 var _reveal_pause_pending: bool = false
 var _post_action_pause_active: bool = false
+var _post_action_actor_id: int = 0
 var _thinking_seat_id: int = 0
 var _stats: Dictionary = {}
 
 
 func _ready() -> void:
 	_rng.randomize()
+	_load_pace_setting()
 	_turn_timer = Timer.new()
 	_turn_timer.one_shot = true
 	_turn_timer.timeout.connect(_on_turn_timer_timeout)
@@ -70,6 +131,48 @@ func _ready() -> void:
 	_readability_timer.one_shot = true
 	_readability_timer.timeout.connect(_on_readability_timer_timeout)
 	add_child(_readability_timer)
+
+
+func _load_pace_setting() -> void:
+	pace_mode = PaceMode.RELAXED
+	var cfg := ConfigFile.new()
+	if cfg.load(UNO_SETTINGS_PATH) == OK and cfg.has_section_key(UNO_SETTINGS_SECTION, UNO_PACE_KEY):
+		var raw := str(cfg.get_value(UNO_SETTINGS_SECTION, UNO_PACE_KEY, "relaxed")).to_lower()
+		for pm in PACE_CONFIGS.keys():
+			if str((PACE_CONFIGS[pm] as Dictionary).get("id", "")) == raw:
+				pace_mode = int(pm)
+				break
+
+
+func set_pace_mode(p_mode: int) -> void:
+	var clamped := clampi(p_mode, PaceMode.RELAXED, PaceMode.FAST)
+	if pace_mode == clamped:
+		return
+	pace_mode = clamped
+	var cfg := ConfigFile.new()
+	cfg.load(UNO_SETTINGS_PATH)
+	cfg.set_value(UNO_SETTINGS_SECTION, UNO_PACE_KEY, str((PACE_CONFIGS[pace_mode] as Dictionary)["id"]))
+	cfg.save(UNO_SETTINGS_PATH)
+	pace_changed.emit(pace_mode)
+	state_changed.emit()
+
+
+func get_pace_mode() -> int:
+	return pace_mode
+
+
+func get_pace_timings() -> Dictionary:
+	return (PACE_CONFIGS.get(pace_mode, PACE_CONFIGS[PaceMode.RELAXED]) as Dictionary).duplicate()
+
+
+func consume_human_readability_hold(player_id: int) -> void:
+	if player_id != local_player_id or is_bot(player_id):
+		return
+	if _post_action_pause_active:
+		_post_action_pause_active = false
+		_post_action_actor_id = 0
+		if _readability_timer != null:
+			_readability_timer.stop()
 
 
 func set_network_manager(net: Node) -> void:
@@ -185,6 +288,7 @@ func start_lan_match(serialized_config: Dictionary) -> Dictionary:
 
 
 func request_play_card(player_id: int, instance_id: int, chosen_color: int = -1, call_uno_before: bool = false, swap_target: int = 0) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_play_card", instance_id, chosen_color, call_uno_before, swap_target)
 		return {"ok": true, "pending": true}
@@ -192,6 +296,7 @@ func request_play_card(player_id: int, instance_id: int, chosen_color: int = -1,
 
 
 func request_choose_wild_color(player_id: int, chosen_color: int) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_choose_wild_color", chosen_color)
 		return {"ok": true, "pending": true}
@@ -199,6 +304,7 @@ func request_choose_wild_color(player_id: int, chosen_color: int) -> Dictionary:
 
 
 func request_draw_card(player_id: int) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_draw_card")
 		return {"ok": true, "pending": true}
@@ -206,6 +312,7 @@ func request_draw_card(player_id: int) -> Dictionary:
 
 
 func request_keep_drawn(player_id: int) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_keep_drawn")
 		return {"ok": true, "pending": true}
@@ -213,6 +320,7 @@ func request_keep_drawn(player_id: int) -> Dictionary:
 
 
 func request_respond_wild4(player_id: int, do_challenge: bool) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_respond_wild4", do_challenge)
 		return {"ok": true, "pending": true}
@@ -220,6 +328,7 @@ func request_respond_wild4(player_id: int, do_challenge: bool) -> Dictionary:
 
 
 func request_accept_penalty(player_id: int) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_accept_penalty")
 		return {"ok": true, "pending": true}
@@ -227,6 +336,7 @@ func request_accept_penalty(player_id: int) -> Dictionary:
 
 
 func request_swap_hand(player_id: int, target_id: int) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_swap_hand", target_id)
 		return {"ok": true, "pending": true}
@@ -234,6 +344,7 @@ func request_swap_hand(player_id: int, target_id: int) -> Dictionary:
 
 
 func request_roulette_color(player_id: int, chosen_color: int) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_roulette_color", chosen_color)
 		return {"ok": true, "pending": true}
@@ -255,6 +366,7 @@ func request_catch_uno(catcher_id: int, target_id: int) -> Dictionary:
 
 
 func request_play_face_down(player_id: int, instance_id: int, claim_color: int, claim_value: int, call_uno_before: bool = false) -> Dictionary:
+	consume_human_readability_hold(player_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_play_face_down", instance_id, claim_color, claim_value, call_uno_before)
 		return {"ok": true, "pending": true}
@@ -262,6 +374,7 @@ func request_play_face_down(player_id: int, instance_id: int, claim_color: int, 
 
 
 func request_resolve_liars_challenge(actor_id: int, do_challenge: bool) -> Dictionary:
+	consume_human_readability_hold(actor_id)
 	if is_lan_mode and not is_host_authority:
 		rpc_id(1, "server_request_resolve_liars_challenge", do_challenge)
 		return {"ok": true, "pending": true}
@@ -518,7 +631,7 @@ func _execute_play_card(player_id: int, instance_id: int, chosen_color: int, cal
 	elif bool(res.get("wild4_pending", false)):
 		var ckind := str(res.get("challenge_kind", "wild4"))
 		var card_tag := "Wild +2" if ckind == "wild_draw_two" else ("Draw Color" if ckind == "wild_draw_color" else "+4")
-		last_event_text = "%s played %s (%s) — %s may challenge" % [
+		last_event_text = "%s played %s → %s (%s may challenge)" % [
 			pname,
 			card_tag,
 			UnoCardData.color_name(int(res.get("active_color", 0))),
@@ -527,17 +640,18 @@ func _execute_play_card(player_id: int, instance_id: int, chosen_color: int, cal
 	elif affected != 0 and drawn_cnt > 0:
 		last_event_text = "%s played %s — %s draws %d" % [pname, cname, get_player_name(affected), drawn_cnt]
 	elif affected != 0:
-		last_event_text = "%s played %s — %s skipped" % [pname, cname, get_player_name(affected)]
+		last_event_text = "%s skipped %s (%s)" % [pname, get_player_name(affected), cname]
 	elif val == UnoCardData.CardValue.REVERSE:
 		last_event_text = "%s reversed direction" % pname
 	elif int(played_card.get("color", 0)) == UnoCardData.CardColor.WILD:
-		last_event_text = "%s played %s (%s)" % [pname, cname, UnoCardData.color_name(int(res.get("active_color", 0)))]
+		last_event_text = "%s played %s → %s" % [pname, cname, UnoCardData.color_name(int(res.get("active_color", 0)))]
 	else:
 		last_event_text = "%s played %s" % [pname, cname]
 
 	if bool(engine.uno_called.get(player_id, false)):
 		last_event_text += " · UNO!"
 
+	var is_major := (engine.direction != prev_dir) or (affected != 0) or (val == UnoCardData.CardValue.SKIP_EVERYONE) or (swapped != 0) or rotated or did_flip or bool(res.get("stack_pending", false)) or (int(played_card.get("color", 0)) == UnoCardData.CardColor.WILD)
 	var ev_type := "flip" if did_flip else ("swap" if swapped != 0 else ("zero_pass" if rotated else "play"))
 	_sync_lan_after_action({
 		"type": ev_type,
@@ -553,6 +667,12 @@ func _execute_play_card(player_id: int, instance_id: int, chosen_color: int, cal
 		"ko_players": kos,
 	})
 	card_played.emit(player_id, played_card, int(res.get("active_color", -1)), affected, drawn_cnt)
+	if affected != 0:
+		skipped_seat_highlighted.emit(affected, player_id)
+	elif val == UnoCardData.CardValue.SKIP_EVERYONE:
+		for apid in engine.get_active_players():
+			if apid != player_id:
+				skipped_seat_highlighted.emit(apid, player_id)
 	if did_flip:
 		flip_triggered.emit(engine.active_side, int(res.get("active_color", -1)))
 	if swapped != 0:
@@ -561,7 +681,9 @@ func _execute_play_card(player_id: int, instance_id: int, chosen_color: int, cal
 		hands_rotated.emit(engine.direction)
 	for kp in kos:
 		mercy_knockout.emit(int(kp))
-	_arm_post_action_pause(player_id)
+	var pt := get_pace_timings()
+	var d_extra := float(pt["draw_flight"]) + float(mini(maxi(drawn_cnt, 1), 8) - 1) * float(pt["draw_stagger"]) if drawn_cnt > 0 else float(pt["play_flight"])
+	_arm_post_action_pause(player_id, is_major, maxf(float(pt["play_flight"]), d_extra))
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -582,14 +704,14 @@ func _execute_choose_wild_color(player_id: int, chosen_color: int) -> Dictionary
 	elif bool(res.get("wild4_pending", false)):
 		var ckind := str(res.get("challenge_kind", "wild4"))
 		var card_tag := "Wild +2" if ckind == "wild_draw_two" else ("Draw Color" if ckind == "wild_draw_color" else "+4")
-		last_event_text = "%s chose %s on %s — %s may challenge" % [
+		last_event_text = "%s played %s → %s (%s may challenge)" % [
 			get_player_name(player_id),
-			col_name,
 			card_tag,
+			col_name,
 			get_player_name(int(res.get("target_id", 0))),
 		]
 	else:
-		last_event_text = "Color set to %s" % col_name
+		last_event_text = "%s chose %s" % [get_player_name(player_id), col_name]
 	var kos: Array = res.get("ko_players", [])
 	if res.get("won", false):
 		_emit_win_and_sync(res.get("card", {}), kos)
@@ -597,7 +719,7 @@ func _execute_choose_wild_color(player_id: int, chosen_color: int) -> Dictionary
 	_sync_lan_after_action({"type": "play", "player_id": player_id, "card": res.get("card", {}), "color": chosen_color, "affected": 0, "drawn": 0, "ko_players": kos})
 	for kp in kos:
 		mercy_knockout.emit(int(kp))
-	_arm_post_action_pause(player_id)
+	_arm_post_action_pause(player_id, true)
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -618,7 +740,9 @@ func _execute_accept_penalty(player_id: int) -> Dictionary:
 	card_drawn.emit(player_id, cnt, false)
 	for kp in kos:
 		mercy_knockout.emit(int(kp))
-	_arm_post_action_pause(player_id)
+	var pt := get_pace_timings()
+	var d_flight := float(pt["draw_flight"]) + float(mini(maxi(cnt, 1), 8) - 1) * float(pt["draw_stagger"])
+	_arm_post_action_pause(player_id, cnt >= 4, d_flight)
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -631,7 +755,7 @@ func _execute_swap_hand(player_id: int, target_id: int) -> Dictionary:
 	last_event_text = "%s swapped hands with %s!" % [get_player_name(player_id), get_player_name(target_id)]
 	_sync_lan_after_action({"type": "swap", "actor_id": player_id, "target_id": target_id})
 	hand_swapped.emit(player_id, target_id)
-	_arm_post_action_pause(player_id)
+	_arm_post_action_pause(player_id, true)
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -657,7 +781,7 @@ func _execute_roulette_color(target_id: int, chosen_color: int) -> Dictionary:
 	roulette_resolved.emit(target_id, chosen_color, rev)
 	for kp in kos:
 		mercy_knockout.emit(int(kp))
-	_arm_post_action_pause(target_id)
+	_arm_post_action_pause(target_id, true)
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -692,7 +816,8 @@ func _execute_draw_card(player_id: int) -> Dictionary:
 	card_drawn.emit(player_id, 1, playable)
 	for kp in kos:
 		mercy_knockout.emit(int(kp))
-	_arm_post_action_pause(player_id)
+	var pt := get_pace_timings()
+	_arm_post_action_pause(player_id, false, float(pt["draw_flight"]))
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -705,6 +830,7 @@ func _execute_keep_drawn(player_id: int) -> Dictionary:
 	last_event_text = "%s kept drawn card" % get_player_name(player_id)
 	_sync_lan_after_action({"type": "sync"})
 	_arm_post_action_pause(player_id)
+	_arm_post_action_pause(player_id, false, 0.25)
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -739,6 +865,9 @@ func _execute_respond_wild4(player_id: int, do_challenge: bool) -> Dictionary:
 		"drawn": cnt,
 	})
 	wild4_resolved.emit(player_id if do_challenge else 0, off_id, guilty, drawer, cnt)
+	var pt := get_pace_timings()
+	var d_flight := float(pt["draw_flight"]) + float(mini(maxi(cnt, 1), 8) - 1) * float(pt["draw_stagger"])
+	_arm_post_action_pause(player_id, do_challenge or cnt >= 4, d_flight)
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -811,7 +940,7 @@ func _execute_play_face_down(player_id: int, instance_id: int, claim_color: int,
 		"last_card": is_last,
 	})
 	liars_play_announced.emit(player_id, tgt_id, claim_color, claim_value, is_last)
-	_arm_post_action_pause(player_id)
+	_arm_post_action_pause(player_id, false)
 	state_changed.emit()
 	_schedule_if_needed()
 	return res
@@ -901,24 +1030,48 @@ func _emit_win_and_sync(card: Dictionary, kos: Array) -> void:
 	match_won.emit(engine.winner_id, _stats.duplicate(true))
 
 
-func _arm_post_action_pause(actor_id: int) -> void:
+func _arm_post_action_pause(actor_id: int, is_major: bool = false, extra_flight_sec: float = -1.0) -> void:
 	_thinking_seat_id = 0
 	if not is_host_authority or engine.winner_id != 0:
+		_post_action_pause_active = false
+		_post_action_actor_id = 0
 		return
 	var next_pid := engine.get_current_player_id()
-	if is_bot(actor_id) and is_bot(next_pid):
-		_post_action_pause_active = true
-		if _readability_timer != null:
-			_readability_timer.start(BOT_POST_ACTION_PAUSE_SEC)
+	# Do not block same-actor bot sub-decisions (e.g. picking Wild color) or human immediate modals
+	if (actor_id == next_pid and is_bot(actor_id) and engine.pending_phase != UnoEngine.PendingPhase.NONE) or ((not is_bot(next_pid)) and engine.pending_phase != UnoEngine.PendingPhase.NONE):
+		_post_action_pause_active = false
+		_post_action_actor_id = 0
+		return
+	var pt := get_pace_timings()
+	var flight_s := extra_flight_sec if extra_flight_sec >= 0.0 else float(pt["play_flight"])
+	var base_hold := float(pt["post_action_hold"]) if is_bot(actor_id) else (float(pt["post_action_hold"]) * 0.65)
+	var total_pause := flight_s + base_hold + (float(pt["major_event_extra"]) if is_major else 0.0)
+	_post_action_actor_id = actor_id
+	_post_action_pause_active = true
+	if _readability_timer != null:
+		_readability_timer.start(total_pause)
 
 
 func _on_readability_timer_timeout() -> void:
 	_post_action_pause_active = false
+	_post_action_actor_id = 0
+	state_changed.emit()
 	_schedule_if_needed()
 
 
 func is_seat_thinking(pid: int) -> bool:
 	return _thinking_seat_id == pid and not _post_action_pause_active and engine.winner_id == 0
+
+
+func is_post_action_holding() -> bool:
+	return _post_action_pause_active and engine.winner_id == 0
+
+
+func get_display_active_seat_id() -> int:
+	if _post_action_pause_active and _post_action_actor_id != 0 and engine.winner_id == 0:
+		return _post_action_actor_id
+	var pub := get_public_state()
+	return int(pub.get("current_player_id", 0))
 
 
 func _schedule_if_needed() -> void:
@@ -927,6 +1080,7 @@ func _schedule_if_needed() -> void:
 	if _post_action_pause_active:
 		return
 	var cur := engine.get_current_player_id()
+	var pt := get_pace_timings()
 	if is_bot(cur):
 		var quick := engine.pending_phase in [
 			UnoEngine.PendingPhase.AWAITING_DRAWN_DECISION,
@@ -934,7 +1088,7 @@ func _schedule_if_needed() -> void:
 			UnoEngine.PendingPhase.AWAITING_SWAP_TARGET,
 			UnoEngine.PendingPhase.AWAITING_ROULETTE_COLOR,
 		]
-		var wait := BOT_LIARS_REVEAL_PAUSE_SEC if _reveal_pause_pending else (BOT_LIARS_REACTION_SEC if engine.pending_phase == UnoEngine.PendingPhase.AWAITING_LIARS_CHALLENGE else (BOT_QUICK_SEC if quick else _rng.randf_range(BOT_TURN_MIN_SEC, BOT_TURN_MAX_SEC)))
+		var wait := float(pt["liars_reveal_pause"]) if _reveal_pause_pending else (float(pt["liars_reaction"]) if engine.pending_phase == UnoEngine.PendingPhase.AWAITING_LIARS_CHALLENGE else (float(pt["quick_think"]) if quick else float(pt["pre_action_think"])))
 		_reveal_pause_pending = false
 		_thinking_seat_id = cur
 		_turn_timer.start(wait)
@@ -943,7 +1097,7 @@ func _schedule_if_needed() -> void:
 		_thinking_seat_id = 0
 	for pid in engine.get_active_players():
 		if bool(engine.uno_vulnerable.get(pid, false)) and _catch_timer.is_stopped():
-			_catch_timer.start(BOT_CATCH_CHECK_SEC)
+			_catch_timer.start(float(pt["catch_check"]))
 			break
 
 
@@ -1129,6 +1283,7 @@ func _stop_timers() -> void:
 	if _readability_timer != null:
 		_readability_timer.stop()
 	_post_action_pause_active = false
+	_post_action_actor_id = 0
 	_thinking_seat_id = 0
 
 

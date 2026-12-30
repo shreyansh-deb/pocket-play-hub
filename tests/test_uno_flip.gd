@@ -373,7 +373,7 @@ func _test_theme_unification_and_flip_ui() -> void:
 	var side_lbl := table.get("_side_lbl") as Label
 	_assert(side_pill != null and side_pill.visible and side_lbl.text == expected_init_side, "UnoTable displays initial side indicator pill matching engine state (%s)" % expected_init_side)
 
-	# Verify Dark Side UnoCardView uses #1C1E24 charcoal outer rim & Dark print hex colors
+	# Verify Dark Side UnoCardView uses #181A20 charcoal outer rim & Dark print hex colors
 	var dcard := UnoCardView.new()
 	dcard.setup_from_dict({
 		"instance_id": 9200,
@@ -386,7 +386,7 @@ func _test_theme_unification_and_flip_ui() -> void:
 	var sdf_rect := dcard.get("_edge_sdf_rect") as ColorRect
 	var sm := sdf_rect.material as ShaderMaterial if sdf_rect != null else null
 	var rim_col: Variant = sm.get_shader_parameter("border_color") if sm != null else Color.WHITE
-	_assert(rim_col is Color and (rim_col as Color).is_equal_approx(Color("#1C1E24")), "Dark Side card uses sleek charcoal outer rim #1C1E24")
+	_assert(rim_col is Color and (rim_col as Color).is_equal_approx(Color("#181A20")), "Dark Side card uses sleek charcoal outer rim #181A20")
 	_assert(UnoCardData.color_to_color(UnoCardData.CardColor.PINK).is_equal_approx(Color("#D81B60")), "Dark Pink exact hex #D81B60")
 	_assert(UnoCardData.color_to_color(UnoCardData.CardColor.TEAL).is_equal_approx(Color("#00897B")), "Dark Teal exact hex #00897B")
 	_assert(UnoCardData.color_to_color(UnoCardData.CardColor.ORANGE).is_equal_approx(Color("#EF6C00")), "Dark Orange exact hex #EF6C00")

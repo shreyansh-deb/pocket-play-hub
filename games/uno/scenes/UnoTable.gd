@@ -190,8 +190,15 @@ var _history_close_btn: Button = null
 
 var _rules_overlay: ColorRect = null
 var _rules_panel: PanelContainer = null
+var _rules_pace_lbl: Label = null
+var _rules_pace_btns: Dictionary = {}
 var _rules_lines_vbox: VBoxContainer = null
 var _rules_close_btn: Button = null
+
+var _discard_flight_locks: int = 0
+var _skipped_until_msec: Dictionary = {}
+var _thinking_pulse_pid: int = 0
+var _thinking_pulse_tw: Tween = null
 
 var _claim_overlay: ColorRect = null
 var _claim_panel: PanelContainer = null
@@ -332,6 +339,8 @@ func _connect_signals() -> void:
 	_controller.liars_play_announced.connect(_on_liars_play_announced_event)
 	_controller.liars_challenge_resolved.connect(_on_liars_challenge_resolved_event)
 	_controller.liars_trusted.connect(_on_liars_trusted_event)
+	_controller.skipped_seat_highlighted.connect(_on_skipped_seat_highlighted)
+	_controller.pace_changed.connect(func(_pm: int) -> void: _sync_pace_buttons())
 	_controller.match_won.connect(_on_match_won_event)
 
 	_back_btn.pressed.connect(_handle_back_action)
@@ -339,6 +348,7 @@ func _connect_signals() -> void:
 	_mute_btn.pressed.connect(_on_toggle_sound)
 	_rules_btn.pressed.connect(func() -> void:
 		_play_tap(8)
+		_sync_pace_buttons()
 		Motion.open_modal(_rules_overlay, _rules_panel, Motion.DUR_MODAL_ENTER)
 	)
 	_draw_pile_btn.pressed.connect(_on_draw_pile_pressed)
@@ -973,11 +983,38 @@ func _build_modals(bold: Font, semi: Font, reg: Font) -> void:
 	_history_close_btn.pressed.connect(func() -> void: _close_modal(_history_overlay, _history_panel))
 	h_vb.add_child(_history_close_btn)
 
-	# 6. Official Rules Modal
-	var r_pair := _create_opaque_modal(360.0, bold, "UNO Rules")
+	# 6. Official Rules & Turn Pace Modal
+	var r_pair := _create_opaque_modal(360.0, bold, "UNO Rules & Pace")
 	_rules_overlay = r_pair["overlay"]
 	_rules_panel = r_pair["panel"]
 	var r_vb: VBoxContainer = r_pair["vbox"]
+	var pace_box := HBoxContainer.new()
+	pace_box.add_theme_constant_override("separation", 6)
+	r_vb.add_child(pace_box)
+	_rules_pace_lbl = _make_label("Pace", 12, bold, txt_p)
+	_rules_pace_lbl.custom_minimum_size = Vector2(46, 32)
+	_rules_pace_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pace_box.add_child(_rules_pace_lbl)
+	for pm_cfg in [
+		[UnoMatchController.PaceMode.RELAXED, "Relaxed"],
+		[UnoMatchController.PaceMode.NORMAL, "Normal"],
+		[UnoMatchController.PaceMode.FAST, "Fast"],
+	]:
+		var pm_id := int(pm_cfg[0])
+		var pm_lbl := str(pm_cfg[1])
+		var pbtn := _make_text_btn(pm_lbl, 12, semi, 32)
+		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Motion.attach_button_feedback(pbtn, 6)
+		pbtn.pressed.connect(func() -> void:
+			_play_tap(8)
+			if _controller != null:
+				_controller.set_pace_mode(pm_id)
+			_sync_pace_buttons()
+			_toast.show_toast("Pace: %s" % pm_lbl, "info", 1.2)
+		)
+		pace_box.add_child(pbtn)
+		_rules_pace_btns[pm_id] = pbtn
+	_sync_pace_buttons()
 	_rules_lines_vbox = VBoxContainer.new()
 	_rules_lines_vbox.add_theme_constant_override("separation", 6)
 	r_vb.add_child(_rules_lines_vbox)
@@ -1205,6 +1242,7 @@ func _rebuild_opponent_seats() -> void:
 
 		var av := PanelContainer.new()
 		av.custom_minimum_size = Vector2(av_dim, av_dim)
+		av.pivot_offset = Vector2(av_dim * 0.5, av_dim * 0.5)
 		var av_sb := ThemeManager.make_stylebox(surf_sec, bdr, 999, 1, 0)
 		av.add_theme_stylebox_override("panel", av_sb)
 		var av_lbl := _make_label(pname.substr(0, 1).to_upper(), 9 if use_grid else 10, bold, txt_p)
@@ -1271,15 +1309,28 @@ func _rebuild_opponent_seats() -> void:
 		)
 		bot_row.add_child(catch_btn)
 
+		var skip_badge := PanelContainer.new()
+		skip_badge.visible = false
+		skip_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		skip_badge.custom_minimum_size = Vector2(58 if use_grid else 68, 18 if use_grid else 20)
+		skip_badge.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(Color("#C82342"), Color.TRANSPARENT, 999, 0, 0))
+		var sk_lbl := _make_label("SKIPPED", 9 if use_grid else 10, bold, Color("#FFFFFF"))
+		sk_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sk_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		skip_badge.add_child(sk_lbl)
+		bot_row.add_child(skip_badge)
+
 		_seat_widgets[pid] = {
 			"panel": card,
 			"sb": card_sb,
+			"av": av,
 			"av_sb": av_sb,
 			"av_lbl": av_lbl,
 			"name_lbl": name_lbl,
 			"cnt_sb": cnt_sb,
 			"cnt_lbl": cnt_lbl,
 			"state_lbl": state_lbl,
+			"skip_badge": skip_badge,
 			"flip_mini_hb": flip_mini_hb,
 			"flip_minis": flip_minis,
 			"catch_btn": catch_btn,
@@ -1307,6 +1358,7 @@ func _refresh_all(animate: bool) -> void:
 	var act_col := int(pub.get("active_color", UnoCardData.CardColor.RED))
 	var act_c := UnoCardData.color_to_color(act_col)
 	var cur_pid := int(pub.get("current_player_id", 0))
+	var disp_cur_pid := _controller.get_display_active_seat_id()
 	var pphase := int(pub.get("pending_phase", 0))
 	var ptgt := int(pub.get("pending_target_id", 0))
 	var dir := int(pub.get("direction", 1))
@@ -1369,28 +1421,10 @@ func _refresh_all(animate: bool) -> void:
 	_dir_badge_lbl.text = "↻ Clockwise" if dir == 1 else "↺ Counter-Clockwise"
 	_last_color_seen = act_col
 
-	# Piles
-	var top_disc: Dictionary = pub.get("top_discard", {})
+	# Piles (defer updating discard visual while a played card is mid-flight)
 	var top_fd := bool(pub.get("top_discard_face_down", false))
-	if not top_disc.is_empty() and not _discard_top_card.is_side_flipping():
-		_discard_top_card.set_face_up(not top_fd)
-		_discard_top_card.set_card_data(
-			int(top_disc.get("instance_id", -1)),
-			int(top_disc.get("color", 0)),
-			int(top_disc.get("value", 0)),
-			act_side
-		)
-	var d_cnt := int(pub.get("discard_pile_count", 1))
-	_discard_back_card.visible = d_cnt >= 2
-	if _discard_back_card.visible:
-		if is_flip:
-			var sec_disc: Dictionary = pub.get("second_discard", {})
-			if not sec_disc.is_empty():
-				_discard_back_card.setup_from_dict(sec_disc, false, false)
-			else:
-				_discard_back_card.set_flip_blank_back(act_side)
-		else:
-			_discard_back_card.setup_from_dict({"instance_id": 9100, "color": act_col, "value": 13, "side": act_side}, false, true)
+	if _discard_flight_locks <= 0:
+		_sync_discard_piles_from_pub(pub, act_col, act_side, is_flip)
 
 	if _claim_badge_pill != null:
 		_claim_badge_pill.visible = (is_liars and top_fd and winner == 0)
@@ -1443,6 +1477,7 @@ func _refresh_all(animate: bool) -> void:
 		var cnt_lbl: Label = w["cnt_lbl"]
 		var st_lbl: Label = w["state_lbl"]
 		var c_btn: Button = w["catch_btn"]
+		var skip_badge: Control = w.get("skip_badge", null)
 		var f_hb: HBoxContainer = w.get("flip_mini_hb", null)
 		var f_minis: Array = w.get("flip_minis", [])
 
@@ -1461,6 +1496,8 @@ func _refresh_all(animate: bool) -> void:
 			av_sb.bg_color = surf_sec
 			av_lbl.add_theme_color_override("font_color", txt_p)
 			c_btn.visible = false
+			if skip_badge != null:
+				skip_badge.visible = false
 			st_lbl.visible = true
 			st_lbl.text = "K.O."
 			st_lbl.add_theme_color_override("font_color", ko_fg)
@@ -1480,20 +1517,30 @@ func _refresh_all(animate: bool) -> void:
 			cnt_sb.border_color = bdr
 			cnt_lbl.add_theme_color_override("font_color", txt_p)
 
-		var is_cur := (winner == 0 and cur_pid == int(pid))
+		var is_cur := (winner == 0 and disp_cur_pid == int(pid))
 		sb.border_color = acc if is_cur else bdr
 		sb.set_border_width_all(2 if is_cur else 1)
 		sb.bg_color = surf.lerp(acc, 0.14 if is_light else 0.12) if is_cur else surf
 		av_sb.bg_color = turn_accent if is_cur else surf_sec
 		av_lbl.add_theme_color_override("font_color", tt["primary_btn_text"] if (is_cur and is_light) else (tt["accent_text"] if is_cur else txt_p))
 
+		var is_thinking := _controller.is_seat_thinking(pid)
+		if is_thinking:
+			_start_seat_pulse(pid, w.get("av", null) as Control)
+		elif _thinking_pulse_pid == int(pid):
+			_stop_seat_pulse()
+
+		var now_ms := Time.get_ticks_msec()
+		var is_skipped := (now_ms < int(_skipped_until_msec.get(pid, 0))) and (winner == 0)
 		var is_vuln := (cnt == 1 and bool(uno_vuln.get(pid, false)))
 		var is_uno := (cnt == 1 and bool(uno_called.get(pid, false)))
 		c_btn.visible = is_vuln and winner == 0
+		if skip_badge != null:
+			skip_badge.visible = is_skipped and (not c_btn.visible)
 		var hide_st_for_grid_minis := false
 		if f_hb != null:
 			var p_back_faces: Array = opp_back_faces.get(pid, opp_back_faces.get(str(pid), []))
-			var show_minis := is_flip and (not c_btn.visible) and (not p_back_faces.is_empty()) and (winner == 0)
+			var show_minis := is_flip and (not c_btn.visible) and (not is_skipped) and (not p_back_faces.is_empty()) and (winner == 0)
 			f_hb.visible = show_minis
 			if show_minis:
 				hide_st_for_grid_minis = (f_minis.size() <= 2)
@@ -1506,12 +1553,12 @@ func _refresh_all(animate: bool) -> void:
 						mc.setup_from_dict(bf, false, false)
 					else:
 						mc.visible = false
-		st_lbl.visible = (not c_btn.visible) and (not hide_st_for_grid_minis)
+		st_lbl.visible = (not c_btn.visible) and (not is_skipped) and (not hide_st_for_grid_minis)
 		if is_uno:
 			st_lbl.text = "UNO!"
 			st_lbl.add_theme_color_override("font_color", turn_accent)
 		elif is_cur:
-			st_lbl.text = "Thinking..." if _controller.is_seat_thinking(pid) else "Ready"
+			st_lbl.text = "Thinking…" if is_thinking else "Ready"
 			st_lbl.add_theme_color_override("font_color", txt_p)
 		else:
 			st_lbl.text = "%d left" % cnt
@@ -1524,7 +1571,18 @@ func _refresh_all(animate: bool) -> void:
 	var my_turn := (winner == 0 and not my_ko and cur_pid == local_id)
 	var legal_ids := _controller.get_playable_local_ids()
 
-	_status_lbl.text = _controller.last_event_text if not _controller.last_event_text.is_empty() else "Ready"
+	if winner == 0 and _controller.is_seat_thinking(cur_pid) and _controller.is_bot(cur_pid):
+		_status_lbl.text = "%s's turn…" % _controller.get_player_name(cur_pid)
+		if _status_pill != null:
+			_status_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surf.lerp(acc, 0.14), acc, 999, 1, 4))
+	elif _controller.is_post_action_holding():
+		_status_lbl.text = _controller.last_event_text if not _controller.last_event_text.is_empty() else "Ready"
+		if _status_pill != null:
+			_status_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surf_sec.lerp(act_c, 0.16), act_c, 999, 1, 6))
+	else:
+		_status_lbl.text = _controller.last_event_text if not _controller.last_event_text.is_empty() else "Ready"
+		if _status_pill != null:
+			_status_pill.add_theme_stylebox_override("panel", ThemeManager.make_stylebox(surf, bdr, 999, 1, 4))
 	if my_ko:
 		_hand_info_lbl.text = "Knocked Out (Mercy 25)"
 		_hand_info_lbl.add_theme_color_override("font_color", ko_fg)
@@ -1849,6 +1907,10 @@ func _on_play_drawn_pressed() -> void:
 	if legal.is_empty():
 		return
 	var cid := int(legal[0])
+	var src_cv: UnoCardView = _hand_views.get(cid, null)
+	var start_pos := src_cv.get_body_global_center() if src_cv != null else _draw_front_card.get_body_global_center()
+	var card_d := {"instance_id": cid, "color": src_cv.card_color if src_cv != null else 0, "value": src_cv.card_value if src_cv != null else 0, "side": src_cv.card_side if src_cv != null else _last_side_seen}
+	_spawn_flight_card(card_d, start_pos, _discard_top_card.get_body_global_center(), false)
 	_play_tap(10)
 	_controller.request_play_card(_controller.local_player_id, cid, -1, false)
 
@@ -2258,10 +2320,25 @@ func _on_card_drawn_event(player_id: int, drawn_count: int, _playable_offer: boo
 	elif player_id == _controller.local_player_id:
 		dest_pt = _hand_scroll.get_global_rect().get_center()
 	if dest_pt != Vector2.ZERO:
+		var pt := _controller.get_pace_timings() if _controller != null else {}
+		var stagger := float(pt.get("draw_stagger", 0.18))
 		for i in range(vis_n):
 			var spread := Vector2(randf_range(-8.0, 8.0), randf_range(-4.0, 4.0))
-			_spawn_flight_card(flight_card, _draw_front_card.get_body_global_center(), dest_pt + spread, flight_down, float(i) * 0.10, true)
+			_spawn_flight_card(flight_card, _draw_front_card.get_body_global_center(), dest_pt + spread, flight_down, float(i) * stagger, true)
 	_append_history("%s drew %d card%s" % [_controller.get_player_name(player_id), drawn_count, "s" if drawn_count > 1 else ""], tt["text_secondary"])
+
+
+func _on_skipped_seat_highlighted(skipped_pid: int, _actor_id: int) -> void:
+	if skipped_pid == _controller.local_player_id and is_inside_tree():
+		_toast.show_toast("You were skipped!", "danger", 1.6)
+		return
+	if _seat_widgets.has(skipped_pid) and is_inside_tree():
+		_skipped_until_msec[skipped_pid] = Time.get_ticks_msec() + 1700
+		_refresh_all(false)
+		get_tree().create_timer(1.75).timeout.connect(func() -> void:
+			if is_instance_valid(self) and is_inside_tree():
+				_refresh_all(false)
+		)
 
 
 func _on_direction_changed_event(new_dir: int) -> void:
@@ -2473,33 +2550,80 @@ func _append_history(msg: String, col: Color) -> void:
 		_history_entries.remove_at(0)
 
 
+func _sync_discard_piles_from_pub(pub: Dictionary, act_col: int, act_side: int, is_flip: bool) -> void:
+	var top_disc: Dictionary = pub.get("top_discard", {})
+	var top_fd := bool(pub.get("top_discard_face_down", false))
+	if not top_disc.is_empty() and not _discard_top_card.is_side_flipping():
+		_discard_top_card.set_face_up(not top_fd)
+		_discard_top_card.set_card_data(
+			int(top_disc.get("instance_id", -1)),
+			int(top_disc.get("color", 0)),
+			int(top_disc.get("value", 0)),
+			act_side
+		)
+	var d_cnt := int(pub.get("discard_pile_count", 1))
+	_discard_back_card.visible = d_cnt >= 2
+	if _discard_back_card.visible:
+		if is_flip:
+			var sec_disc: Dictionary = pub.get("second_discard", {})
+			if not sec_disc.is_empty():
+				_discard_back_card.setup_from_dict(sec_disc, false, false)
+			else:
+				_discard_back_card.set_flip_blank_back(act_side)
+		else:
+			_discard_back_card.setup_from_dict({"instance_id": 9100, "color": act_col, "value": 13, "side": act_side}, false, true)
+
+
 func _spawn_flight_card(card_d: Dictionary, from_center: Vector2, to_center: Vector2, down: bool, delay_sec: float = 0.0, is_draw: bool = false) -> void:
 	if _flight_layer == null or not is_inside_tree():
 		return
+	var is_headless := DisplayServer.get_name() == "headless"
+	var pt := _controller.get_pace_timings() if _controller != null else {}
 	var proxy := UnoCardViewScene.new()
 	proxy.setup_from_dict(card_d, false, down)
 	proxy.set_custom_card_size(Vector2(62, 87), 5)
-	proxy.position = from_center - Vector2(31, 43.5)
+	var start_origin := from_center - Vector2(31, 43.5)
+	var end_origin := to_center - Vector2(31, 43.5)
+	proxy.position = start_origin
 	proxy.pivot_offset = Vector2(31, 43.5)
+	if not is_draw and not Motion.reduced_motion:
+		proxy.scale = Vector2(0.80, 0.80)
 	_flight_layer.add_child(proxy)
-	var fly_dur := 0.12 if Motion.reduced_motion else (0.38 if is_draw else 0.42)
-	var rot_deg := 0.0 if Motion.reduced_motion else _rng.randf_range(-8.0, 8.0)
+	var fly_dur := 0.10 if (Motion.reduced_motion or is_headless) else (float(pt.get("draw_flight", 0.50)) if is_draw else float(pt.get("play_flight", 0.58)))
+	var rot_deg := 0.0 if Motion.reduced_motion else (4.0 if not is_draw else _rng.randf_range(-8.0, 8.0))
+	var arc_lift := 0.0 if Motion.reduced_motion else (-26.0 if not is_draw else -14.0)
+	var lock_disc := (not is_draw) and (not Motion.reduced_motion) and (not is_headless)
+	if lock_disc:
+		_discard_flight_locks += 1
 	var tw := create_tween()
-	if delay_sec > 0.0 and not Motion.reduced_motion:
+	if delay_sec > 0.0 and not Motion.reduced_motion and not is_headless:
 		tw.tween_interval(delay_sec)
 	tw.set_parallel(true)
 	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(proxy, "position", to_center - Vector2(31, 43.5), fly_dur)
+	tw.tween_method(func(t: float) -> void:
+		if is_instance_valid(proxy):
+			proxy.position = start_origin.lerp(end_origin, t) + Vector2(0.0, arc_lift * sin(t * PI))
+	, 0.0, 1.0, fly_dur)
 	tw.tween_property(proxy, "rotation_degrees", rot_deg, fly_dur)
-	if not Motion.reduced_motion:
-		tw.tween_property(proxy, "scale", Vector2(1.04, 1.04), fly_dur * 0.45)
+	if not is_draw and not Motion.reduced_motion:
+		tw.tween_property(proxy, "scale", Vector2(1.06, 1.06), fly_dur * 0.45)
+		tw.tween_property(proxy, "scale", Vector2.ONE, fly_dur * 0.55).set_delay(fly_dur * 0.45)
+	elif not Motion.reduced_motion:
+		tw.tween_property(proxy, "scale", Vector2(1.02, 1.02), fly_dur * 0.45)
 	tw.chain().tween_callback(func() -> void:
+		if lock_disc:
+			_discard_flight_locks = maxi(0, _discard_flight_locks - 1)
+			if _discard_flight_locks == 0 and _controller != null and is_instance_valid(_discard_top_card):
+				var p_now := _controller.get_public_state()
+				if not p_now.is_empty():
+					var pm_id := str(p_now.get("ruleset_mode_id", "uno_classic"))
+					_sync_discard_piles_from_pub(p_now, int(p_now.get("active_color", 0)), int(p_now.get("active_side", 0)), pm_id == "uno_flip")
 		if not is_draw and not Motion.reduced_motion and is_instance_valid(_discard_top_card):
 			_discard_top_card.pivot_offset = _discard_top_card.card_size * 0.5
 			_discard_top_card.scale = Vector2(1.08, 1.08)
 			var stw := create_tween()
 			stw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			stw.tween_property(_discard_top_card, "scale", Vector2.ONE, 0.15)
+			stw.tween_property(_discard_top_card, "scale", Vector2.ONE, 0.16)
 		if is_instance_valid(proxy):
 			proxy.queue_free()
 	)
@@ -2575,6 +2699,57 @@ func _stop_stack_pulse() -> void:
 		_stack_pulse_tw = null
 	if _stack_badge_pill != null:
 		_stack_badge_pill.scale = Vector2.ONE
+
+
+func _start_seat_pulse(pid: int, av: Control) -> void:
+	if Motion.reduced_motion or av == null or not is_instance_valid(av):
+		return
+	if _thinking_pulse_pid == pid and _thinking_pulse_tw != null and _thinking_pulse_tw.is_valid():
+		return
+	_stop_seat_pulse()
+	_thinking_pulse_pid = pid
+	_thinking_pulse_tw = create_tween()
+	_thinking_pulse_tw.set_loops()
+	_thinking_pulse_tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_thinking_pulse_tw.tween_property(av, "scale", Vector2(1.10, 1.10), 0.48)
+	_thinking_pulse_tw.tween_property(av, "scale", Vector2.ONE, 0.48)
+
+
+func _stop_seat_pulse() -> void:
+	if _thinking_pulse_tw != null and _thinking_pulse_tw.is_valid():
+		_thinking_pulse_tw.kill()
+		_thinking_pulse_tw = null
+	if _thinking_pulse_pid != 0 and _seat_widgets.has(_thinking_pulse_pid):
+		var av: Control = _seat_widgets[_thinking_pulse_pid].get("av", null)
+		if av != null and is_instance_valid(av):
+			av.scale = Vector2.ONE
+	_thinking_pulse_pid = 0
+
+
+func _sync_pace_buttons() -> void:
+	if _rules_pace_btns.is_empty():
+		return
+	var tt := ThemeManager.get_table_theme()
+	var is_light := bool(tt.get("is_light", false))
+	var surf_sec: Color = tt["surface_secondary"]
+	var bdr: Color = tt["border"]
+	var txt_p: Color = tt["text_primary"]
+	var prim_bg: Color = tt["primary_btn"]
+	var prim_fg: Color = tt["primary_btn_text"]
+	if _rules_pace_lbl != null:
+		_rules_pace_lbl.add_theme_color_override("font_color", txt_p)
+	var cur_pm := _controller.get_pace_mode() if _controller != null else UnoMatchController.PaceMode.RELAXED
+	for pm_k in _rules_pace_btns.keys():
+		var btn: Button = _rules_pace_btns[pm_k]
+		var active := (int(pm_k) == cur_pm)
+		_style_pill_btn(
+			btn,
+			prim_bg if active else surf_sec,
+			Color.TRANSPARENT if (active or is_light) else bdr,
+			999,
+			0 if (active or is_light) else 1,
+			prim_fg if active else txt_p
+		)
 
 
 func _start_uno_pulse() -> void:
@@ -2727,6 +2902,7 @@ func _apply_theme(animate: bool) -> void:
 		_style_pill_btn(_history_close_btn, pass_bg, Color.TRANSPARENT if is_light else bdr, 999, 0 if is_light else 1, pass_fg)
 	if _rules_close_btn != null:
 		_style_pill_btn(_rules_close_btn, prim_bg, Color.TRANSPARENT, 999, 0, prim_fg)
+	_sync_pace_buttons()
 	if _claim_sub_lbl != null:
 		_claim_sub_lbl.add_theme_color_override("font_color", txt_s)
 	if _claim_match_val_lbl != null:

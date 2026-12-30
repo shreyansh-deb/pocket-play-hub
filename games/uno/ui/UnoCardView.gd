@@ -32,8 +32,20 @@ const WILD_DRAW_TEN_TEX := preload("res://games/uno/assets/cards/wild_draw_ten_c
 const WILD_ROULETTE_TEX := preload("res://games/uno/assets/cards/wild_roulette.svg")
 const WILD_DRAW_COLOR_TEX := preload("res://games/uno/assets/cards/wild_draw_color.svg")
 const WILD_LIARS_MASK_TEX := preload("res://games/uno/assets/cards/wild_liars_mask.svg")
+const NUM_ZERO_TEX := preload("res://games/uno/assets/cards/num_zero.svg")
+const NUM_ONE_TEX := preload("res://games/uno/assets/cards/num_one.svg")
+const NUM_TWO_TEX := preload("res://games/uno/assets/cards/num_two.svg")
+const NUM_THREE_TEX := preload("res://games/uno/assets/cards/num_three.svg")
+const NUM_FOUR_TEX := preload("res://games/uno/assets/cards/num_four.svg")
+const NUM_FIVE_TEX := preload("res://games/uno/assets/cards/num_five.svg")
 const NUM_SIX_TEX := preload("res://games/uno/assets/cards/num_six.svg")
+const NUM_SEVEN_TEX := preload("res://games/uno/assets/cards/num_seven.svg")
+const NUM_EIGHT_TEX := preload("res://games/uno/assets/cards/num_eight.svg")
 const NUM_NINE_TEX := preload("res://games/uno/assets/cards/num_nine.svg")
+const NUM_TEXTURES := [
+	NUM_ZERO_TEX, NUM_ONE_TEX, NUM_TWO_TEX, NUM_THREE_TEX, NUM_FOUR_TEX,
+	NUM_FIVE_TEX, NUM_SIX_TEX, NUM_SEVEN_TEX, NUM_EIGHT_TEX, NUM_NINE_TEX,
+]
 const UNDERLINE_BAR_TEX := preload("res://games/uno/assets/cards/underline_bar.svg")
 
 const UNO_DEFAULT_SIZE := Vector2(68.0, 95.0)
@@ -42,15 +54,15 @@ const PLAY_LIFT_PX := 14.0
 const TOP_PAD_PX := 6.0
 
 const IVORY_RIM := Color("#FFFDF9")
-const DARK_CHARCOAL_RIM := Color("#1C1E24")
+const DARK_CHARCOAL_RIM := Color("#181A20")
 const DARK_INNER_HAIRLINE := Color(1.0, 1.0, 1.0, 0.22)
-const LIGHT_INNER_HAIRLINE := Color(0.0, 0.0, 0.0, 0.12)
+const LIGHT_INNER_HAIRLINE := Color(0.0, 0.0, 0.0, 0.14)
 const UNO_RED := Color("#D72600")
 const UNO_BLUE := Color("#0956BF")
 const UNO_GREEN := Color("#379711")
 const UNO_YELLOW := Color("#ECD407")
-const UNO_YELLOW_OVAL_INK := Color("#DFAC00")
 const UNO_BLACK := Color("#141416")
+const HARD_SHADOW_INK := Color(0.078, 0.078, 0.086, 0.94)
 const CARD_BACK_FILL := UNO_BLACK
 
 var card_color: int = UnoCardData.CardColor.RED
@@ -348,8 +360,7 @@ func _build_card_content() -> void:
 	if bold != null:
 		_tl_label.add_theme_font_override("font", bold)
 	_tl_label.add_theme_color_override("font_color", IVORY_RIM)
-	_tl_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.09, 0.58))
-	_tl_label.add_theme_constant_override("outline_size", 1)
+	_tl_label.add_theme_constant_override("outline_size", 0)
 	_tl_corner.add_child(_tl_label)
 
 	_tl_underline = TextureRect.new()
@@ -430,8 +441,7 @@ func _build_card_content() -> void:
 	if bold != null:
 		_br_label.add_theme_font_override("font", bold)
 	_br_label.add_theme_color_override("font_color", IVORY_RIM)
-	_br_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.09, 0.58))
-	_br_label.add_theme_constant_override("outline_size", 1)
+	_br_label.add_theme_constant_override("outline_size", 0)
 	_br_corner.add_child(_br_label)
 
 	_br_underline = TextureRect.new()
@@ -502,15 +512,17 @@ func _build_card_content() -> void:
 
 func _layout_card_content() -> void:
 	var s := card_size.x / 68.0
-	var bw := clampf(card_size.x * 0.065, 3.6, 8.0)
+	var bw := clampf(card_size.x * 0.070, 4.0, 9.0)
+	var is_yellow := (card_color == UnoCardData.CardColor.YELLOW)
 
-	var oval_w := card_size.x - bw * 2.0 - 2.0 * s
-	var oval_h := card_size.y * 0.78
+	# Tilted white oval ring sized cleanly inside the ~7% printed outer margin
+	var oval_w := card_size.x - bw * 2.0 - 1.5 * s
+	var oval_h := card_size.y * 0.80
 	_oval_rect.size = Vector2(oval_w, oval_h)
 	_oval_rect.position = (card_size - _oval_rect.size) * 0.5
 
-	# Authentic Mattel print offset: crisp ~1.5-2px shadow instead of heavy 3D halo
-	var sh_off := Vector2(1.5 * s, 1.8 * s)
+	# Tight hard black Mattel drop shadow (~2px normal, ~2.5px on Yellow)
+	var sh_off := Vector2(2.4 * s, 2.6 * s) if is_yellow else Vector2(1.9 * s, 2.1 * s)
 	_center_label.size = card_size
 	_center_label.position = Vector2.ZERO
 	_center_label_shadow.size = card_size
@@ -522,22 +534,22 @@ func _layout_card_content() -> void:
 	_center_num_svg_sh.size = _center_num_svg.size
 	_center_num_svg_sh.position = _center_num_svg.position + sh_off
 
-	# ~75% of curvy digit width with clear ~3.5-4px vertical gap below glyph baseline
-	var u_w := 16.5 * s
-	var u_h := maxf(2.4, 3.0 * s)
+	# ~75% of curvy digit width with clear >=3.5px vertical gap below glyph baseline
+	var u_w := 17.5 * s
+	var u_h := maxf(2.6, 3.2 * s)
 	_center_underline.size = Vector2(u_w, u_h)
 	_center_underline.position = Vector2((card_size.x - u_w) * 0.5, card_size.y * 0.5 + 14.0 * s)
 	_center_underline_shadow.size = _center_underline.size
-	_center_underline_shadow.position = _center_underline.position + Vector2(1.2 * s, 1.5 * s)
+	_center_underline_shadow.position = _center_underline.position + Vector2(1.6 * s, 1.8 * s)
 
-	var c_box := Vector2(21.0 * s, 22.0 * s)
-	var c_sh := Vector2(1.0 * s, 1.2 * s)
+	var c_box := Vector2(24.0 * s, 22.0 * s)
+	var c_sh := Vector2(1.4 * s, 1.5 * s) if is_yellow else Vector2(1.1 * s, 1.3 * s)
 	_tl_corner.size = c_box
-	_tl_corner.position = Vector2(bw + 1.5 * s, bw + 0.5 * s)
+	_tl_corner.position = Vector2(bw + 1.8 * s, bw + 0.8 * s)
 
 	_br_corner.size = c_box
 	_br_corner.pivot_offset = c_box * 0.5
-	_br_corner.position = Vector2(card_size.x - bw - 1.5 * s - c_box.x, card_size.y - bw - 0.5 * s - c_box.y)
+	_br_corner.position = Vector2(card_size.x - bw - 1.8 * s - c_box.x, card_size.y - bw - 0.8 * s - c_box.y)
 
 	for pair in [
 		[_tl_label, _tl_label_shadow, _tl_underline, _tl_underline_shadow, _tl_wild_dot, _tl_wild_dot_shadow, _tl_num_svg, _tl_num_svg_sh],
@@ -555,24 +567,24 @@ func _layout_card_content() -> void:
 		lbl.position = Vector2.ZERO
 		lbl_sh.size = c_box
 		lbl_sh.position = c_sh
-		var cn_dim := 15.0 * s
+		var cn_dim := 14.5 * s
 		nsvg.size = Vector2(cn_dim, cn_dim)
-		nsvg.position = Vector2((c_box.x - cn_dim) * 0.5, -0.5 * s)
+		nsvg.position = Vector2(0.5 * s, -0.2 * s)
 		nsvg_sh.size = nsvg.size
-		nsvg_sh.position = nsvg.position + Vector2(1.0 * s, 1.2 * s)
+		nsvg_sh.position = nsvg.position + c_sh
 		var cu_w := 6.6 * s
 		var cu_h := maxf(1.8, 2.2 * s)
 		ul.size = Vector2(cu_w, cu_h)
-		ul.position = Vector2((c_box.x - cu_w) * 0.5, 14.2 * s)
+		ul.position = Vector2(0.5 * s + (cn_dim - cu_w) * 0.5, 14.0 * s)
 		ul_sh.size = ul.size
-		ul_sh.position = ul.position + Vector2(0.8 * s, 1.0 * s)
-		var mini_dim := clampf(12.5 * s, 9.0, 21.0)
+		ul_sh.position = ul.position + Vector2(0.9 * s, 1.1 * s)
+		var mini_dim := clampf(12.2 * s, 9.0, 21.0)
 		ic.size = Vector2(mini_dim, mini_dim)
-		ic.position = Vector2((c_box.x - mini_dim) * 0.5 - 1.0 * s, 1.5 * s)
+		ic.position = Vector2(1.0 * s, 1.5 * s)
 		ic_sh.size = ic.size
-		ic_sh.position = ic.position + Vector2(0.8 * s, 1.0 * s)
+		ic_sh.position = ic.position + c_sh
 
-	var back_inset := 3.0 * s
+	var back_inset := maxf(bw - 0.5 * s, 3.2 * s)
 	_back_oval.size = card_size - Vector2(back_inset * 2.0, back_inset * 2.0)
 	_back_oval.position = Vector2(back_inset, back_inset)
 
@@ -590,6 +602,7 @@ func _refresh_visuals() -> void:
 	if _body == null:
 		return
 	var s := card_size.x / 68.0
+	var bw := clampf(card_size.x * 0.070, 4.0, 9.0)
 	var is_lifted := (interactive and playable)
 	var eff_rad := _effective_corner_radius()
 	var sh := _compute_shadow_params()
@@ -606,7 +619,7 @@ func _refresh_visuals() -> void:
 		var b_inner := Color(1.0, 1.0, 1.0, 0.14) if is_dark_b else Color(0.0, 0.0, 0.0, 0.10)
 		_edge_sdf_rect.material = get_or_create_card_material(
 			"uno", "uno", "flip_blank_%d" % flip_blank_side, card_size, eff_rad,
-			b_fill, b_rim, 2.0, b_inner, 4.2 * s, 0.8,
+			b_fill, b_rim, bw, b_inner, bw + 0.8, 0.8,
 			0.08, IVORY_RIM, Color(0.0, 0.0, 0.0, float(sh["alpha"])), float(sh["size"]), sh["offset"] as Vector2,
 			SHEEN_SMOOTH_LAMINATE, 0.020, 0.22, 0.0
 		)
@@ -621,23 +634,24 @@ func _refresh_visuals() -> void:
 	if face_down:
 		_edge_sdf_rect.material = get_or_create_card_material(
 			"uno", "uno", "uno_back", card_size, eff_rad,
-			CARD_BACK_FILL, IVORY_RIM, 2.2, Color(1.0, 1.0, 1.0, 0.08), 4.5 * s, 1.0,
-			0.12, IVORY_RIM, Color(0.0, 0.0, 0.0, float(sh["alpha"])), float(sh["size"]), sh["offset"] as Vector2,
+			CARD_BACK_FILL, IVORY_RIM, bw, Color(1.0, 1.0, 1.0, 0.10), bw + 0.8, 0.9,
+			0.10, IVORY_RIM, Color(0.0, 0.0, 0.0, float(sh["alpha"])), float(sh["size"]), sh["offset"] as Vector2,
 			SHEEN_SMOOTH_LAMINATE, 0.020, 0.22, 0.0
 		)
 		_face_root.modulate = Color.WHITE
 		return
 
+	_layout_card_content()
+
 	var base_fill := UnoCardData.color_to_color(card_color)
-	var center_ink := UNO_YELLOW_OVAL_INK if card_color == UnoCardData.CardColor.YELLOW else base_fill
-	if card_color == UnoCardData.CardColor.WILD:
-		center_ink = UNO_BLACK
+	var center_ink := IVORY_RIM
+	var is_yellow := (card_color == UnoCardData.CardColor.YELLOW)
+	var sh_col := HARD_SHADOW_INK
 
 	var is_dark_side := (card_side == UnoCardData.DeckSide.DARK) or UnoCardData.is_dark_color(card_color) or (card_value == UnoCardData.CardValue.DRAW_FIVE) or (card_value == UnoCardData.CardValue.WILD_DRAW_COLOR)
 	var rim_col := DARK_CHARCOAL_RIM if is_dark_side else IVORY_RIM
 	var inner_col := DARK_INNER_HAIRLINE if is_dark_side else LIGHT_INNER_HAIRLINE
 
-	var bw := clampf(card_size.x * 0.065, 3.6, 8.0)
 	if selected:
 		rim_col = Color("#17C8E8")
 	elif stack_highlight:
@@ -650,6 +664,18 @@ func _refresh_visuals() -> void:
 		SHEEN_SMOOTH_LAMINATE, 0.020, 0.22, disabled_amt
 	)
 	_face_root.modulate = DISABLED_SCRIM_RGB if disabled_amt > 0.5 else Color.WHITE
+
+	_center_num_svg_sh.modulate = sh_col
+	_center_label_shadow.add_theme_color_override("font_color", sh_col)
+	_center_underline_shadow.modulate = sh_col
+	_tl_num_svg_sh.modulate = sh_col
+	_br_num_svg_sh.modulate = sh_col
+	_tl_label_shadow.add_theme_color_override("font_color", sh_col)
+	_br_label_shadow.add_theme_color_override("font_color", sh_col)
+	_tl_underline_shadow.modulate = sh_col
+	_br_underline_shadow.modulate = sh_col
+	_tl_wild_dot_shadow.modulate = sh_col
+	_br_wild_dot_shadow.modulate = sh_col
 
 	var c_txt := UnoCardData.value_corner_label(card_value)
 	var corner_tex: Texture2D = null
@@ -676,10 +702,11 @@ func _refresh_visuals() -> void:
 			corner_has_shadow = false
 
 	var show_corner_icon := (corner_tex != null)
+	var is_num := UnoCardData.is_number_value(card_value)
 	var is_curvy_6_or_9 := (card_value == UnoCardData.CardValue.SIX or card_value == UnoCardData.CardValue.NINE)
 	var show_corner_underline := (not show_corner_icon) and is_curvy_6_or_9
-	var curvy_tex: Texture2D = NUM_SIX_TEX if card_value == UnoCardData.CardValue.SIX else NUM_NINE_TEX
-	var corner_fsz := clampi(int(round((8.5 if c_txt.length() >= 4 else (10.0 if c_txt.length() == 3 else (12.0 if c_txt.length() == 2 else 14.0))) * s)), 7, 22)
+	var num_tex: Texture2D = NUM_TEXTURES[clampi(card_value, 0, 9)] if is_num else null
+	var corner_fsz := clampi(int(round((7.8 if c_txt.length() >= 4 else (9.2 if c_txt.length() == 3 else (11.2 if c_txt.length() == 2 else 13.0))) * s)), 6, 20)
 	for pair in [
 		[_tl_label, _tl_label_shadow, _tl_underline, _tl_underline_shadow, _tl_wild_dot, _tl_wild_dot_shadow, _tl_num_svg, _tl_num_svg_sh],
 		[_br_label, _br_label_shadow, _br_underline, _br_underline_shadow, _br_wild_dot, _br_wild_dot_shadow, _br_num_svg, _br_num_svg_sh]
@@ -692,24 +719,22 @@ func _refresh_visuals() -> void:
 		var ic_sh: TextureRect = pair[5]
 		var nsvg: TextureRect = pair[6]
 		var nsvg_sh: TextureRect = pair[7]
-		var use_svg_corner := (not show_corner_icon) and is_curvy_6_or_9
-		lbl.visible = (not show_corner_icon) and (not use_svg_corner)
+		lbl.visible = (not show_corner_icon) and (not is_num)
 		lbl_sh.visible = lbl.visible
-		nsvg.visible = use_svg_corner
-		nsvg_sh.visible = use_svg_corner
-		if use_svg_corner:
-			nsvg.texture = curvy_tex
-			nsvg_sh.texture = curvy_tex
+		nsvg.visible = (not show_corner_icon) and is_num
+		nsvg_sh.visible = nsvg.visible
+		if is_num:
+			nsvg.texture = num_tex
+			nsvg_sh.texture = num_tex
 		lbl.text = c_txt
 		lbl_sh.text = c_txt
-		var c_align := HORIZONTAL_ALIGNMENT_LEFT if c_txt.length() >= 4 else HORIZONTAL_ALIGNMENT_CENTER
-		lbl.horizontal_alignment = c_align
-		lbl_sh.horizontal_alignment = c_align
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		lbl_sh.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		lbl.clip_text = false
 		lbl_sh.clip_text = false
 		lbl.add_theme_font_size_override("font_size", corner_fsz)
 		lbl_sh.add_theme_font_size_override("font_size", corner_fsz)
-		lbl.add_theme_constant_override("outline_size", 1)
+		lbl.add_theme_constant_override("outline_size", 0)
 		lbl_sh.add_theme_constant_override("outline_size", 0)
 		ul.visible = show_corner_underline
 		ul_sh.visible = show_corner_underline
@@ -725,36 +750,23 @@ func _refresh_visuals() -> void:
 	_center_num_svg.visible = false
 	_center_num_svg_sh.visible = false
 
-	if UnoCardData.is_number_value(card_value):
+	if is_num:
 		_oval_rect.visible = true
 		_oval_rect.texture = OVAL_FACE_TEX
 		_oval_rect.self_modulate = Color.WHITE
 		_center_icon.visible = false
 		_center_icon_shadow.visible = false
+		_center_label.visible = false
+		_center_label_shadow.visible = false
+		_center_num_svg.visible = true
+		_center_num_svg_sh.visible = true
+		_center_num_svg.texture = num_tex
+		_center_num_svg_sh.texture = num_tex
+		_center_num_svg.modulate = center_ink
 		if is_curvy_6_or_9:
-			_center_label.visible = false
-			_center_label_shadow.visible = false
-			_center_num_svg.visible = true
-			_center_num_svg_sh.visible = true
-			_center_num_svg.texture = curvy_tex
-			_center_num_svg_sh.texture = curvy_tex
-			_center_num_svg.modulate = center_ink
 			_center_underline.visible = true
 			_center_underline_shadow.visible = true
 			_center_underline.modulate = center_ink
-		else:
-			_center_label.visible = true
-			_center_label_shadow.visible = true
-			var num_str := str(card_value)
-			var cfsz := clampi(int(round(32.0 * s)), 20, 50)
-			_center_label.text = num_str
-			_center_label_shadow.text = num_str
-			_center_label.add_theme_font_size_override("font_size", cfsz)
-			_center_label_shadow.add_theme_font_size_override("font_size", cfsz)
-			_center_label.add_theme_color_override("font_color", center_ink)
-			_center_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.09, 0.40))
-			_center_label.add_theme_constant_override("outline_size", 1 if card_color == UnoCardData.CardColor.YELLOW else 0)
-			_center_label_shadow.add_theme_constant_override("outline_size", 0)
 	elif card_value == UnoCardData.CardValue.WILD:
 		_oval_rect.visible = true
 		_oval_rect.texture = OVAL_DARK_WILD_QUAD_TEX if is_dark_side else OVAL_WILD_QUAD_TEX
@@ -771,14 +783,16 @@ func _refresh_visuals() -> void:
 		_center_label_shadow.visible = false
 		_center_icon_shadow.visible = false
 		_center_icon.visible = true
-		var l_dim := minf(card_size.x, card_size.y) * 0.56
+		var l_dim := minf(card_size.x, card_size.y) * 0.54
 		_center_icon.size = Vector2(l_dim, l_dim)
 		_center_icon.position = (card_size - _center_icon.size) * 0.5
 		_center_icon.texture = WILD_LIARS_MASK_TEX
 		_center_icon.modulate = Color.WHITE
 	elif card_value == UnoCardData.CardValue.WILD_DRAW_SIX or card_value == UnoCardData.CardValue.WILD_DRAW_TEN:
-		_oval_rect.visible = false
-		var art_dim := card_size.x * 0.72
+		_oval_rect.visible = true
+		_oval_rect.texture = OVAL_FACE_TEX
+		_oval_rect.self_modulate = Color.WHITE
+		var art_dim := card_size.x * 0.66
 		_center_icon_shadow.visible = false
 		_center_icon.visible = true
 		_center_icon.size = Vector2(art_dim, art_dim)
@@ -788,7 +802,7 @@ func _refresh_visuals() -> void:
 		_center_label.visible = true
 		_center_label_shadow.visible = true
 		var badge_txt := "+6" if card_value == UnoCardData.CardValue.WILD_DRAW_SIX else "+10"
-		var bfsz := clampi(int(round((17.0 if card_value == UnoCardData.CardValue.WILD_DRAW_TEN else 21.0) * s)), 12, 34)
+		var bfsz := clampi(int(round((15.0 if card_value == UnoCardData.CardValue.WILD_DRAW_TEN else 18.0) * s)), 11, 30)
 		_center_label.text = badge_txt
 		_center_label_shadow.text = badge_txt
 		_center_label.add_theme_font_size_override("font_size", bfsz)
@@ -802,7 +816,7 @@ func _refresh_visuals() -> void:
 		_oval_rect.self_modulate = Color.WHITE
 		_center_label.visible = false
 		_center_label_shadow.visible = false
-		var icon_dim := minf(card_size.x, card_size.y) * 0.56
+		var icon_dim := minf(card_size.x, card_size.y) * 0.54
 		_center_icon_shadow.visible = true
 		_center_icon.visible = true
 		_center_icon_shadow.size = Vector2(icon_dim, icon_dim)
@@ -824,33 +838,30 @@ func _refresh_visuals() -> void:
 		_center_icon_shadow.modulate = Color.WHITE
 		_center_icon.modulate = base_fill
 	elif card_value == UnoCardData.CardValue.WILD_DRAW_TWO or card_value == UnoCardData.CardValue.WILD_DRAW_FOUR or card_value == UnoCardData.CardValue.WILD_REVERSE_DRAW_FOUR or card_value == UnoCardData.CardValue.WILD_COLOR_ROULETTE or card_value == UnoCardData.CardValue.WILD_DRAW_COLOR:
+		_oval_rect.visible = true
+		_oval_rect.texture = OVAL_FACE_TEX
+		_oval_rect.self_modulate = Color.WHITE
 		_center_label.visible = false
 		_center_label_shadow.visible = false
 		_center_icon_shadow.visible = false
 		_center_icon.visible = true
 		if card_value == UnoCardData.CardValue.WILD_DRAW_TWO or card_value == UnoCardData.CardValue.WILD_DRAW_FOUR:
-			_oval_rect.visible = true
-			_oval_rect.texture = OVAL_FACE_TEX
-			_oval_rect.self_modulate = Color.WHITE
-			var d_dim := minf(card_size.x, card_size.y) * 0.54
+			var d_dim := minf(card_size.x, card_size.y) * 0.52
 			_center_icon.size = Vector2(d_dim, d_dim)
 			_center_icon.position = (card_size - _center_icon.size) * 0.5
 			_center_icon.texture = WILD_DRAW_TWO_TEX if card_value == UnoCardData.CardValue.WILD_DRAW_TWO else WILD_DRAW_FOUR_TEX
 		elif card_value == UnoCardData.CardValue.WILD_REVERSE_DRAW_FOUR:
-			_oval_rect.visible = false
-			var r_dim := card_size.x * 0.68
+			var r_dim := card_size.x * 0.64
 			_center_icon.size = Vector2(r_dim, r_dim)
 			_center_icon.position = (card_size - _center_icon.size) * 0.5
 			_center_icon.texture = WILD_REV_FOUR_TEX
 		elif card_value == UnoCardData.CardValue.WILD_DRAW_COLOR:
-			_oval_rect.visible = false
-			var wc_dim := card_size.x * 0.68
+			var wc_dim := card_size.x * 0.62
 			_center_icon.size = Vector2(wc_dim, wc_dim)
 			_center_icon.position = (card_size - _center_icon.size) * 0.5
 			_center_icon.texture = WILD_DRAW_COLOR_TEX
 		else:
-			_oval_rect.visible = false
-			var w_dim := card_size.x * 0.64
+			var w_dim := card_size.x * 0.60
 			_center_icon.size = Vector2(w_dim, w_dim)
 			_center_icon.position = (card_size - _center_icon.size) * 0.5
 			_center_icon.texture = WILD_ROULETTE_TEX
@@ -861,13 +872,13 @@ func _refresh_visuals() -> void:
 		_oval_rect.self_modulate = Color.WHITE
 		_center_label.visible = false
 		_center_label_shadow.visible = false
-		var act_dim := minf(card_size.x, card_size.y) * 0.48
+		var act_dim := minf(card_size.x, card_size.y) * 0.46
 		_center_icon.visible = true
 		_center_icon_shadow.visible = true
 		_center_icon.size = Vector2(act_dim, act_dim)
 		_center_icon.position = (card_size - _center_icon.size) * 0.5
 		_center_icon_shadow.size = _center_icon.size
-		_center_icon_shadow.position = _center_icon.position + Vector2(1.5 * s, 1.8 * s)
+		_center_icon_shadow.position = _center_icon.position + (Vector2(2.4 * s, 2.6 * s) if is_yellow else Vector2(1.9 * s, 2.1 * s))
 		var mask_tex: Texture2D = ACTION_SKIP_TEX
 		match card_value:
 			UnoCardData.CardValue.SKIP:
@@ -881,6 +892,6 @@ func _refresh_visuals() -> void:
 			UnoCardData.CardValue.FLIP:
 				mask_tex = ACTION_FLIP_TEX
 		_center_icon_shadow.texture = mask_tex
-		_center_icon_shadow.modulate = Color(0.08, 0.08, 0.09, 0.88)
+		_center_icon_shadow.modulate = sh_col
 		_center_icon.texture = mask_tex
 		_center_icon.modulate = center_ink

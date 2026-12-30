@@ -1,35 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
-  <g transform="rotate(-34 15 24)">
-    <rect x="8" y="13" width="13" height="20" rx="2.6" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
-    <rect x="9.8" y="14.8" width="9.4" height="16.4" rx="1.4" fill="#D72600"/>
+  <!-- Official-style UNO No Mercy Wild Draw 10: full 10-card 4-color fan -->
+  <g transform="rotate(-32 14 23)">
+    <rect x="7" y="12" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="8.6" y="13.6" width="9.3" height="15.8" rx="1.4" fill="#D72600"/>
   </g>
-  <g transform="rotate(34 49 24)">
-    <rect x="43" y="13" width="13" height="20" rx="2.6" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
-    <rect x="44.8" y="14.8" width="9.4" height="16.4" rx="1.4" fill="#0956BF"/>
-  </g>
-  <g transform="rotate(-18 22 16)">
-    <rect x="16" y="6" width="13" height="20" rx="2.6" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
-    <rect x="17.8" y="7.8" width="9.4" height="16.4" rx="1.4" fill="#ECD407"/>
-  </g>
-  <g transform="rotate(18 42 16)">
-    <rect x="35" y="6" width="13" height="20" rx="2.6" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
-    <rect x="36.8" y="7.8" width="9.4" height="16.4" rx="1.4" fill="#379711"/>
+  <g transform="rotate(-16 21 17)">
+    <rect x="14.5" y="7" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="16.1" y="8.6" width="9.3" height="15.8" rx="1.4" fill="#ECD407"/>
   </g>
   <g transform="rotate(0 32 14)">
-    <rect x="25.5" y="4" width="13" height="20" rx="2.6" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
-    <rect x="27.3" y="5.8" width="9.4" height="16.4" rx="1.4" fill="#D72600"/>
+    <rect x="25.8" y="4.5" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="27.4" y="6.1" width="9.3" height="15.8" rx="1.4" fill="#379711"/>
   </g>
-  <g transform="rotate(-24 18 44)">
-    <rect x="11" y="34" width="13" height="20" rx="2.6" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
-    <rect x="12.8" y="35.8" width="9.4" height="16.4" rx="1.4" fill="#379711"/>
+  <g transform="rotate(16 43 17)">
+    <rect x="37" y="7" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="38.6" y="8.6" width="9.3" height="15.8" rx="1.4" fill="#0956BF"/>
   </g>
-  <g transform="rotate(24 46 44)">
-    <rect x="40" y="34" width="13" height="20" rx="2.6" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
-    <rect x="41.8" y="35.8" width="9.4" height="16.4" rx="1.4" fill="#ECD407"/>
+  <g transform="rotate(32 50 23)">
+    <rect x="44.5" y="12" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="46.1" y="13.6" width="9.3" height="15.8" rx="1.4" fill="#D72600"/>
+  </g>
+  <g transform="rotate(-30 14 42)">
+    <rect x="7" y="32" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="8.6" y="33.6" width="9.3" height="15.8" rx="1.4" fill="#0956BF"/>
+  </g>
+  <g transform="rotate(-14 22 47)">
+    <rect x="15" y="37" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="16.6" y="38.6" width="9.3" height="15.8" rx="1.4" fill="#379711"/>
   </g>
   <g transform="rotate(0 32 49)">
-    <rect x="25.5" y="39" width="13" height="20" rx="2.6" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
-    <rect x="27.3" y="40.8" width="9.4" height="16.4" rx="1.4" fill="#0956BF"/>
+    <rect x="25.8" y="39.5" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="27.4" y="41.1" width="9.3" height="15.8" rx="1.4" fill="#ECD407"/>
   </g>
-  <ellipse cx="32" cy="32" rx="18.5" ry="14.5" fill="#141416" stroke="#ECD407" stroke-width="2.2"/>
+  <g transform="rotate(14 42 47)">
+    <rect x="36.5" y="37" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="38.1" y="38.6" width="9.3" height="15.8" rx="1.4" fill="#D72600"/>
+  </g>
+  <g transform="rotate(30 50 42)">
+    <rect x="44.5" y="32" width="12.5" height="19" rx="2.4" fill="#FFFDF9" stroke="#141416" stroke-width="1.05"/>
+    <rect x="46.1" y="33.6" width="9.3" height="15.8" rx="1.4" fill="#ECD407"/>
+  </g>
+  <ellipse cx="32" cy="32" rx="17" ry="13" fill="#141416" stroke="#ECD407" stroke-width="2.0"/>
 </svg>

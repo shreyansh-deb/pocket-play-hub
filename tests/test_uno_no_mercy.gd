@@ -401,6 +401,35 @@ func _test_hub_and_no_mercy_ui_smoke() -> void:
 	_assert(back_art != null and back_art.texture == UnoCardView.UNO_BACK_EMBLEM_TEX, "UNO card back renders official tilted UNO emblem SVG")
 	u_back.queue_free()
 
+	# Verify all 10 custom 4x SVG numerals (0-9), white glyph + black drop shadow, and PaceMode.RELAXED defaults
+	var all_digits_svg_ok := true
+	for dv in range(10):
+		var uc := UnoCardView.new()
+		uc.setup_from_dict({"instance_id": 9400 + dv, "color": UnoCardData.CardColor.YELLOW if dv == 5 else UnoCardData.CardColor.RED, "value": dv}, true, false)
+		root.add_child(uc)
+		var cs := uc.get("_center_num_svg") as TextureRect
+		var cssh := uc.get("_center_num_svg_sh") as TextureRect
+		var ts := uc.get("_tl_num_svg") as TextureRect
+		var ov := uc.get("_oval_rect") as TextureRect
+		if cs == null or not cs.visible or cs.texture != UnoCardView.NUM_TEXTURES[dv] or cssh == null or not cssh.visible or ts == null or not ts.visible or ov == null or not ov.visible:
+			all_digits_svg_ok = false
+		if dv == 5 and cssh != null and cs != null and (cssh.position.x - cs.position.x) < 2.2:
+			all_digits_svg_ok = false
+		uc.queue_free()
+	_assert(all_digits_svg_ok, "All 0-9 UNO numerals use 4x SVG textures, tilted oval ring, and hard drop shadows")
+
+	var pace_ctrl: UnoMatchController = table.get("_controller")
+	var saved_pm := pace_ctrl.get_pace_mode()
+	pace_ctrl.set_pace_mode(UnoMatchController.PaceMode.RELAXED)
+	var pt := pace_ctrl.get_pace_timings()
+	_assert(pace_ctrl.get_pace_mode() == UnoMatchController.PaceMode.RELAXED and is_equal_approx(float(pt["pre_action_think"]), 1.30) and is_equal_approx(float(pt["play_flight"]), 0.58) and is_equal_approx(float(pt["draw_flight"]), 0.50) and is_equal_approx(float(pt["draw_stagger"]), 0.18) and is_equal_approx(float(pt["post_action_hold"]), 1.20) and is_equal_approx(float(pt["major_event_extra"]), 0.80), "UnoMatchController Relaxed pace defaults match deliberate timing spec")
+	var p_btns: Dictionary = table.get("_rules_pace_btns")
+	_assert(p_btns.size() == 3, "UNO Rules & Pace modal exposes Relaxed / Normal / Fast selector")
+	(p_btns[UnoMatchController.PaceMode.FAST] as Button).pressed.emit()
+	_assert(pace_ctrl.get_pace_mode() == UnoMatchController.PaceMode.FAST, "Tapping Fast pace button switches controller to PaceMode.FAST")
+	pace_ctrl.set_pace_mode(saved_pm)
+	pace_ctrl.set_pace_mode(UnoMatchController.PaceMode.RELAXED)
+
 	# Req #3: Evident Plus-Card Stacking HUD & +STACK Spotlight on Hand Cards
 	var nm_ctrl: UnoMatchController = table.get("_controller")
 	var nm_eng := nm_ctrl.engine

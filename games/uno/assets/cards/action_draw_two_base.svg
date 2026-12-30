@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
   <g transform="rotate(-12 24 26)">
-    <rect x="13.4" y="11.6" width="22" height="32" rx="4" fill="#141416"/>
-    <rect x="12" y="10" width="22" height="32" rx="4" fill="#FFFDF9" stroke="#141416" stroke-width="1.0"/>
+    <rect x="14.4" y="12.6" width="22" height="32" rx="4" fill="#141416"/>
+    <rect x="12" y="10" width="22" height="32" rx="4" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
   </g>
   <g transform="rotate(8 39 38)">
-    <rect x="28.4" y="23.6" width="22" height="32" rx="4" fill="#141416"/>
-    <rect x="27" y="22" width="22" height="32" rx="4" fill="#FFFDF9" stroke="#141416" stroke-width="1.0"/>
+    <rect x="29.4" y="24.6" width="22" height="32" rx="4" fill="#141416"/>
+    <rect x="27" y="22" width="22" height="32" rx="4" fill="#FFFDF9" stroke="#141416" stroke-width="1.1"/>
   </g>
 </svg>

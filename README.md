@@ -12,7 +12,19 @@ Tactile, offline-first Android card game hub built in Godot 4.8 — featuring **
 ![Test Suites](https://img.shields.io/badge/Headless%20Tests-9%20Suites-2EC27E?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/License-MIT-F5A623?style=flat-square)
 
+<br />
+
+[![Download APK v1.0.0](https://img.shields.io/badge/Download%20APK-v1.0.0%20(arm64--v8a)-FF5A36?style=for-the-badge&logo=android&logoColor=white)](https://github.com/shreyansh-deb/pocket-play-hub/releases/latest)
+
 </div>
+
+---
+
+## Install on Android
+
+1. Download **`pocket-play-v1.0.0-arm64.apk`** from the [Latest GitHub Release](https://github.com/shreyansh-deb/pocket-play-hub/releases/latest) (or install via **Orion Store** / **Obtainium** using this repository URL — `fastlane` metadata is included).
+2. Open the `.apk` on any **Android 9+ (`arm64-v8a`)** device and allow installation from your browser or file manager.
+3. **Offline-first & LAN-ready:** No account, sign-in, or internet connection required. Play solo against zero-peeking AI bots anywhere, or host/join local **LAN** rooms over shared Wi-Fi or a phone hotspot.
 
 ---
 
@@ -94,6 +106,7 @@ pocket-play-hub/
 ├── docs/
 │   ├── DESIGN_BIBLE.md                     # Visual architecture & motion specs
 │   └── screenshots/                        # Device-captured showcase PNGs
+├── fastlane/metadata/android/en-US/        # Orion Store / Fastlane listing & screenshots
 ├── hub/
 │   ├── autoload/                           # GameRegistry, ThemeManager, ViewportManager, Motion, NetworkManager
 │   ├── assets/                             # Branding SVGs, Plus Jakarta Sans fonts, UI icons
